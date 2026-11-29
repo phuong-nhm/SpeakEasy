@@ -1,8 +1,10 @@
 "use client";
 
+import { QueryError } from "@/components/QueryError";
 import { LessonDto, LessonType } from "@/features/admin/lessons/types/lesson";
 
 interface LessonModalProps {
+  error?: Error | null;
   isOpen: boolean;
   editingLesson: LessonDto | null;
   title: string;
@@ -19,6 +21,7 @@ interface LessonModalProps {
 }
 
 export function LessonModal({
+  error,
   isOpen,
   editingLesson,
   title,
@@ -46,6 +49,7 @@ export function LessonModal({
           {editingLesson ? "Sửa Lesson" : "Thêm Lesson Mới"}
         </h2>
         <form onSubmit={onSubmit} className="space-y-4">
+          <QueryError error={error} />
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Tiêu đề bài học

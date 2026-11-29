@@ -1,20 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { QueryError } from "@/components/QueryError";
+import { ListeningDialogueModal } from "@/features/admin/listening/components/ListeningDialogueModal";
+import { ListeningDialogueTable } from "@/features/admin/listening/components/ListeningDialogueTable";
+import { ListeningFilterBar } from "@/features/admin/listening/components/ListeningFilterBar";
+import { ListeningHeader } from "@/features/admin/listening/components/ListeningHeader";
+import { ListeningImportModal } from "@/features/admin/listening/components/ListeningImportModal";
+import { ListeningPassageModal } from "@/features/admin/listening/components/ListeningPassageModal";
+import { ListeningPassageTable } from "@/features/admin/listening/components/ListeningPassageTable";
 import { useAdminListening } from "@/features/admin/listening/hooks/useAdminListening";
 import { useAdminListeningDialogue } from "@/features/admin/listening/hooks/useAdminListeningDialogue";
-import { ListeningHeader } from "@/features/admin/listening/components/ListeningHeader";
-import { ListeningFilterBar } from "@/features/admin/listening/components/ListeningFilterBar";
-import { ListeningPassageTable } from "@/features/admin/listening/components/ListeningPassageTable";
-import { ListeningPassageModal } from "@/features/admin/listening/components/ListeningPassageModal";
-import { ListeningDialogueTable } from "@/features/admin/listening/components/ListeningDialogueTable";
-import { ListeningDialogueModal } from "@/features/admin/listening/components/ListeningDialogueModal";
-import { ListeningImportModal } from "@/features/admin/listening/components/ListeningImportModal";
+import { useState } from "react";
 
 export default function AdminListeningPage() {
   const [activeTab, setActiveTab] = useState<"passage" | "dialogue">("passage");
 
   const {
+    resetMutationErrors: resetPassageErrors,
+    queryError,
     levels,
     selectedLevelId,
     chapters,
@@ -41,6 +44,8 @@ export default function AdminListeningPage() {
   } = useAdminListening();
 
   const {
+    resetMutationErrors: resetDialogueErrors,
+    queryError: dialogueQueryError,
     levels: dialogueLevels,
     selectedLevelId: selectedDialogueLevelId,
     selectedChapterId: selectedDialogueChapterId,
@@ -61,6 +66,9 @@ export default function AdminListeningPage() {
   } = useAdminListeningDialogue();
 
   const isPassageTab = activeTab === "passage";
+  const handleTabChange = (tab: "passage" | "dialogue") => {
+    resetPassageErrors(); resetDialogueErrors(); setActiveTab(tab);
+  };
   const levelOptions = isPassageTab ? levels : dialogueLevels;
   const selectedLevel = isPassageTab
     ? selectedLevelId
@@ -78,6 +86,7 @@ export default function AdminListeningPage() {
 
   return (
     <div className="space-y-6">
+      <QueryError error={isPassageTab ? queryError : dialogueQueryError} />
       <ListeningHeader
         onOpenCreate={
           isPassageTab ? openCreateModal : () => handleOpenModal(undefined)
@@ -89,23 +98,21 @@ export default function AdminListeningPage() {
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
           <button
             type="button"
-            onClick={() => setActiveTab("passage")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-              isPassageTab
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
+            onClick={() => handleTabChange("passage")}
+            className={`rounded-md px-4 py-2 text-sm font-medium transition ${isPassageTab
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+              }`}
           >
             Passage
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("dialogue")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-              !isPassageTab
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
+            onClick={() => handleTabChange("dialogue")}
+            className={`rounded-md px-4 py-2 text-sm font-medium transition ${!isPassageTab
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+              }`}
           >
             Dialogue
           </button>
@@ -142,6 +149,8 @@ export default function AdminListeningPage() {
           />
 
           <ListeningPassageModal
+            error={queryError}
+            onActionStart={resetPassageErrors}
             isOpen={isModalOpen}
             editingPassage={editingPassage}
             chapters={chapters}
@@ -154,6 +163,7 @@ export default function AdminListeningPage() {
           />
 
           <ListeningImportModal
+            onActionStart={resetPassageErrors}
             isOpen={isImportModalOpen}
             onClose={closeImportModal}
             onImport={handleImport}
@@ -170,6 +180,8 @@ export default function AdminListeningPage() {
           />
 
           <ListeningDialogueModal
+            error={dialogueQueryError}
+            onActionStart={resetDialogueErrors}
             isOpen={isDialogueModalOpen}
             isSubmitting={isDialogueSubmitting}
             lessons={lessons}

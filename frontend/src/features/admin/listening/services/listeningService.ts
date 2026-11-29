@@ -1,8 +1,8 @@
-import { apiClient, resolveMediaUrl } from "@/lib/apiClient";
 import {
   CreateUpdateListeningPassageDto,
   ListeningPassageDto,
 } from "@/features/admin/listening/types/listening";
+import { apiClient, resolveMediaUrl } from "@/lib/apiClient";
 
 const normalizePassage = (
   passage: ListeningPassageDto,
@@ -27,24 +27,24 @@ export const listeningService = {
     return `https://example.com/audio/generated/${slug || "listening"}.mp3`;
   },
 
-  getList: async (levelId: string): Promise<ListeningPassageDto[]> => {
+  getList: async (levelId: string, signal?: AbortSignal): Promise<ListeningPassageDto[]> => {
     if (!levelId) {
       return [];
     }
 
     const data = await apiClient<ListeningPassageDto[]>(
-      `/api/app/listening-passage/by-level/${levelId}`,
+      `/api/app/listening-passage/by-level/${levelId}`, { signal },
     );
     return data.map(normalizePassage);
   },
 
-  getByChapterId: async (chapterId: string): Promise<ListeningPassageDto[]> => {
+  getByChapterId: async (chapterId: string, signal?: AbortSignal): Promise<ListeningPassageDto[]> => {
     if (!chapterId) {
       return [];
     }
 
     const data = await apiClient<ListeningPassageDto[]>(
-      `/api/app/listening-passage/by-chapter/${chapterId}`,
+      `/api/app/listening-passage/by-chapter/${chapterId}`, { signal },
     );
     return data.map(normalizePassage);
   },

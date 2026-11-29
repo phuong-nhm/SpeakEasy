@@ -1,14 +1,16 @@
 "use client";
 
+import { QueryError } from "@/components/QueryError";
 import { GrammarNoteHeader } from "@/features/admin/grammar-notes/components/GrammarNoteHeader";
-import { GrammarNoteTable } from "@/features/admin/grammar-notes/components/GrammarNoteTable";
-import { GrammarNoteModal } from "@/features/admin/grammar-notes/components/GrammarNoteModal";
 import { GrammarNoteImportModal } from "@/features/admin/grammar-notes/components/GrammarNoteImportModal";
-import { CascadingFilter } from "@/features/admin/sentence-exercises/components/CascadingFilter";
+import { GrammarNoteModal } from "@/features/admin/grammar-notes/components/GrammarNoteModal";
+import { GrammarNoteTable } from "@/features/admin/grammar-notes/components/GrammarNoteTable";
 import { useAdminGrammarNotes } from "@/features/admin/grammar-notes/hooks/useAdminGrammarNotes";
+import { CascadingFilter } from "@/features/admin/sentence-exercises/components/CascadingFilter";
 
 export default function AdminGrammarNotesPage() {
   const {
+    queryError,
     levels,
     selectedLevelId,
     handleLevelChange,
@@ -57,6 +59,7 @@ export default function AdminGrammarNotesPage() {
 
   return (
     <div className="space-y-6">
+      <QueryError error={queryError} />
       <GrammarNoteHeader
         onOpenCreate={openCreateModal}
         onOpenImport={openImportModal}
@@ -100,6 +103,7 @@ export default function AdminGrammarNotesPage() {
       />
 
       <GrammarNoteModal
+        error={queryError}
         isOpen={isModalOpen}
         editingNote={editingNote}
         lessons={modalLessons}

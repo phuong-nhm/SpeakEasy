@@ -1,3 +1,4 @@
+import { QueryError } from "@/components/QueryError";
 import {
   VocabularyDto,
   WordType,
@@ -5,6 +6,7 @@ import {
 } from "@/features/admin/vocabularies/types/vocabulary";
 interface VocabularyFormModalProps {
   isOpen: boolean;
+  error?: Error | null;
   editingVocabulary: VocabularyDto | null;
   word: string;
   setWord: (val: string) => void;
@@ -30,6 +32,7 @@ interface VocabularyFormModalProps {
 
 export function VocabularyFormModal({
   isOpen,
+  error,
   editingVocabulary,
   word,
   setWord,
@@ -61,6 +64,7 @@ export function VocabularyFormModal({
           {editingVocabulary ? "Sửa Từ Vựng" : "Thêm Từ Vựng Mới"}
         </h2>
         <form onSubmit={onSubmit} className="space-y-4">
+          <QueryError error={error} />
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Bài học (Lesson)

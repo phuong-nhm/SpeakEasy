@@ -2,7 +2,7 @@
 import FlashcardReviewClient from "@/components/FlashcardReviewClient";
 
 interface Props {
-  params: Promise<{ lessonId: string }>;
+  params: Promise<{ lessonId: string; }>;
 }
 
 export default async function FlashcardsPage({ params }: Props) {
@@ -19,7 +19,7 @@ export default async function FlashcardsPage({ params }: Props) {
             Flashcard Review
           </h1>
         </div>
-        <FlashcardReviewClient lessonId={lessonId} />
+        <FlashcardReviewClient key={lessonId} lessonId={lessonId} />
       </div>
     </div>
   );

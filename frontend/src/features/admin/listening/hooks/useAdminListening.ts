@@ -1,123 +1,68 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChapterDto } from "@/features/admin/chapters/types/chapter";
-import { LevelDto } from "@/features/admin/levels/types/level";
+import { listeningService } from "@/features/admin/listening/services/listeningService";
 import {
   CreateUpdateListeningPassageDto,
   ListeningPassageDto,
 } from "@/features/admin/listening/types/listening";
-import { chapterService } from "@/features/admin/chapters/services/chapterService";
-import { levelService } from "@/features/admin/levels/services/levelService";
-import { listeningService } from "@/features/admin/listening/services/listeningService";
-import { useSafeAsyncEffect } from "@/hooks/useSafeAsyncEffect";
+import { useCurriculumSelection } from "@/hooks/useCurriculumSelection";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { useState } from "react";
 
 export function useAdminListening() {
+  const { mutateAsync: mutateCreate, error: mutateCreateError, reset: resetCreate } = useServerMutation(
+    (args: Parameters<typeof listeningService.create>) => listeningService.create(...args),
+    ["listening-passages", "listening-passage"],
+  );
+  const { mutateAsync: mutateUpdate, error: mutateUpdateError, reset: resetUpdate } = useServerMutation(
+    (args: Parameters<typeof listeningService.update>) => listeningService.update(...args),
+    ["listening-passages", "listening-passage"],
+  );
+  const { mutateAsync: mutateDelete, error: mutateDeleteError, reset: resetDelete } = useServerMutation(
+    (args: Parameters<typeof listeningService.delete>) => listeningService.delete(...args),
+    ["listening-passages", "listening-passage"],
+  );
+  const { mutateAsync: mutateCreateMany, error: mutateCreateManyError, reset: resetCreateMany } = useServerMutation(
+    (args: Parameters<typeof listeningService.createMany>) => listeningService.createMany(...args),
+    ["listening-passages", "listening-passage"],
+  );
+
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isImportSubmitting, setIsImportSubmitting] = useState(false);
-  const [levels, setLevels] = useState<LevelDto[]>([]);
-  const [selectedLevelId, setSelectedLevelId] = useState<string>("");
-  const [chapters, setChapters] = useState<ChapterDto[]>([]);
-  const [selectedChapterId, setSelectedChapterId] = useState<string>("");
-  const [passages, setPassages] = useState<ListeningPassageDto[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const [refreshKey, setRefreshKey] = useState(0);
-  const refetchPassages = useCallback(() => {
-    setRefreshKey((current) => current + 1);
-  }, []);
-
+  const curriculum = useCurriculumSelection({ loadLessons: false });
+  const { levels, chapters, selectedLevelId, selectedChapterId, setSelectedLevelId, setSelectedChapterId } = curriculum;
+  const passagesQuery = useServerQuery(["listening-passages", "by-level", selectedLevelId], signal => listeningService.getList(selectedLevelId, signal), !!selectedLevelId);
+  const passages = passagesQuery.data ?? [];
+  const isLoading = curriculum.isLoading || passagesQuery.isLoading;
+  const queryError = mutateCreateError ?? mutateUpdateError ?? mutateDeleteError ?? mutateCreateManyError ?? curriculum.queryError ?? passagesQuery.error;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPassage, setEditingPassage] =
     useState<ListeningPassageDto | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
+  const resetMutationErrors = () => { resetCreate(); resetUpdate(); resetDelete(); resetCreateMany(); };
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchLevels = async () => {
-      try {
-        const data = await levelService.getList();
-        if (!isMounted) return;
-
-        setLevels(data);
-        if (data.length > 0) {
-          setSelectedLevelId(data[0].id);
-        }
-      } catch (error) {
-        console.error("Lỗi lấy danh sách level:", error);
-      }
-    };
-
-    fetchLevels();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useSafeAsyncEffect(
-    async (isMounted) => {
-      if (!selectedLevelId) {
-        setChapters([]);
-        setPassages([]);
-        return;
-      }
-
-      setIsLoading(true);
-
-      try {
-        const [chapterData, passageData] = await Promise.all([
-          chapterService.getByLevelId(selectedLevelId),
-          listeningService.getList(selectedLevelId),
-        ]);
-
-        if (!isMounted()) return;
-
-        setChapters(chapterData);
-        if (chapterData.length > 0) {
-          setSelectedChapterId((current) => {
-            const stillExists = chapterData.some(
-              (chapter) => chapter.id === current,
-            );
-            return stillExists ? current : chapterData[0].id;
-          });
-        } else {
-          setSelectedChapterId("");
-        }
-        setPassages(passageData);
-      } catch (error) {
-        console.error("Lỗi lấy danh sách listening:", error);
-      } finally {
-        if (isMounted()) setIsLoading(false);
-      }
-    },
-    [selectedLevelId, refreshKey],
-  );
-  const openImportModal = useCallback(() => {
+  const openImportModal = () => {
+    resetMutationErrors();
     setIsImportModalOpen(true);
-  }, []);
+  };
 
-  const closeImportModal = useCallback(() => {
+  const closeImportModal = () => {
     setIsImportModalOpen(false);
-  }, []);
+  };
 
-  const handleImport = useCallback(
-    async (items: CreateUpdateListeningPassageDto[]) => {
-      setIsImportSubmitting(true);
-      try {
-        await listeningService.createMany(items);
-        closeImportModal();
-        refetchPassages();
-      } finally {
-        setIsImportSubmitting(false);
-      }
-    },
-    [closeImportModal, refetchPassages],
-  );
+  const handleImport = async (items: CreateUpdateListeningPassageDto[]) => {
+    resetMutationErrors();
+    setIsImportSubmitting(true);
+    try {
+      await mutateCreateMany([items]);
+      closeImportModal();
+    } finally {
+      setIsImportSubmitting(false);
+    }
+  };
 
-  const visiblePassages = useMemo(() => {
+  const visiblePassages = (() => {
     const chapterOrder = new Map(
       chapters.map((chapter, index) => [chapter.id, index]),
     );
@@ -135,79 +80,80 @@ export function useAdminListening() {
         if (chapterOrderDiff !== 0) return chapterOrderDiff;
         return a.title.localeCompare(b.title);
       });
-  }, [chapters, passages, selectedChapterId]);
+  })();
 
-  const handleLevelChange = useCallback((levelId: string) => {
+  const handleLevelChange = (levelId: string) => {
+    resetMutationErrors();
     setSelectedLevelId(levelId);
-  }, []);
+  };
 
-  const handleChapterChange = useCallback((chapterId: string) => {
+  const handleChapterChange = (chapterId: string) => {
+    resetMutationErrors();
     setSelectedChapterId(chapterId);
-  }, []);
+  };
 
-  const openCreateModal = useCallback(() => {
+  const openCreateModal = () => {
+    resetMutationErrors();
     setEditingPassage(null);
     setIsModalOpen(true);
-  }, []);
+  };
 
-  const openEditModal = useCallback((passage: ListeningPassageDto) => {
+  const openEditModal = (passage: ListeningPassageDto) => {
+    resetMutationErrors();
     setEditingPassage(passage);
     setIsModalOpen(true);
-  }, []);
+  };
 
-  const closeModal = useCallback(() => {
+  const closeModal = () => {
     setEditingPassage(null);
     setIsModalOpen(false);
-  }, []);
+  };
 
-  const handleGenerateAudio = useCallback(async (transcript: string) => {
+  const handleGenerateAudio = async (transcript: string) => {
+    resetMutationErrors();
     setIsGeneratingAudio(true);
     try {
       return await listeningService.generateAudioFromTranscript(transcript);
     } finally {
       setIsGeneratingAudio(false);
     }
-  }, []);
+  };
 
-  const handleSubmit = useCallback(
-    async (payload: CreateUpdateListeningPassageDto) => {
-      setIsSubmitting(true);
-      try {
-        if (editingPassage) {
-          await listeningService.update(editingPassage.id, payload);
-        } else {
-          await listeningService.create(payload);
-        }
-
-        closeModal();
-        refetchPassages();
-      } catch (error) {
-        console.error("Lỗi lưu bài nghe:", error);
-        throw error;
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [closeModal, editingPassage, refetchPassages],
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      if (!confirm("Bạn có chắc chắn muốn xóa bài nghe này?")) {
-        return;
+  const handleSubmit = async (payload: CreateUpdateListeningPassageDto) => {
+    resetMutationErrors();
+    setIsSubmitting(true);
+    try {
+      if (editingPassage) {
+        await mutateUpdate([editingPassage.id, payload]);
+      } else {
+        await mutateCreate([payload]);
       }
 
-      try {
-        await listeningService.delete(id);
-        refetchPassages();
-      } catch (error) {
-        console.error("Lỗi khi xóa bài nghe:", error);
-      }
-    },
-    [refetchPassages],
-  );
+      closeModal();
+    } catch (error) {
+      console.error("Lỗi lưu bài nghe:", error);
+      throw error;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    resetMutationErrors();
+    if (!confirm("Bạn có chắc chắn muốn xóa bài nghe này?")) {
+      return;
+    }
+
+    try {
+      await mutateDelete([id]);
+    } catch (error) {
+      console.error("Lỗi khi xóa bài nghe:", error);
+    }
+  };
 
   return {
+    resetMutationErrors,
+    queryError,
     levels,
     selectedLevelId,
     chapters,

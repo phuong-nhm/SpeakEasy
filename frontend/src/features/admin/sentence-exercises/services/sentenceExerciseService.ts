@@ -1,9 +1,9 @@
-import { API_BASE_URL, apiClient, resolveMediaUrl } from "@/lib/apiClient";
-import {
-  SentenceExerciseDto,
-  CreateUpdateSentenceExerciseDto,
-} from "@/features/admin/sentence-exercises/types/sentence-exercise";
 import { lessonService } from "@/features/admin/lessons/services/lessonService";
+import {
+  CreateUpdateSentenceExerciseDto,
+  SentenceExerciseDto,
+} from "@/features/admin/sentence-exercises/types/sentence-exercise";
+import { API_BASE_URL, apiClient, resolveMediaUrl } from "@/lib/apiClient";
 
 const API_BASE_ORIGIN = (() => {
   try {
@@ -52,14 +52,14 @@ const normalizeInputForWrite = (
 });
 
 export const sentenceExerciseService = {
-  getByChapterId: async (chapterId: string): Promise<SentenceExerciseDto[]> => {
+  getByChapterId: async (chapterId: string, signal?: AbortSignal): Promise<SentenceExerciseDto[]> => {
     if (!chapterId) {
       return [];
     }
 
-    const lessons = await lessonService.getByChapterId(chapterId);
+    const lessons = await lessonService.getByChapterId(chapterId, signal);
     const byLesson = await Promise.all(
-      lessons.map((lesson) => sentenceExerciseService.getByLessonId(lesson.id)),
+      lessons.map((lesson) => sentenceExerciseService.getByLessonId(lesson.id, signal)),
     );
 
     return byLesson
@@ -74,9 +74,9 @@ export const sentenceExerciseService = {
       });
   },
 
-  getByLessonId: async (lessonId: string): Promise<SentenceExerciseDto[]> => {
+  getByLessonId: async (lessonId: string, signal?: AbortSignal): Promise<SentenceExerciseDto[]> => {
     const data = await apiClient<SentenceExerciseDto[]>(
-      `/api/app/sentence-exercise/by-lesson/${lessonId}`,
+      `/api/app/sentence-exercise/by-lesson/${lessonId}`, { signal },
     );
     return data.map(normalizeExercise);
   },

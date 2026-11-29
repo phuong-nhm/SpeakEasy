@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useAttemptQuery } from "@/hooks/useServerQuery";
 import { useRouter } from "next/navigation";
+import React, { useState } from "react";
 
 import CheckpointWritingExercise from "@/features/frontend/lesson/components/exercises/CheckpointWritingExercise";
 import { lessonService } from "@/features/frontend/lesson/services/lessonService";
 import {
   AiFeedbackDto,
-  WritingTopicDto,
-  WritingTopicType,
+  WritingTopicType
 } from "@/features/frontend/lesson/types/lesson";
 
 interface WritingChapterPageProps {
@@ -27,41 +27,12 @@ export default function WritingChapterPage({
   const [topicType, setTopicType] = useState<WritingTopicType>(
     WritingTopicType.Weekly,
   );
-  const [topic, setTopic] = useState<WritingTopicDto | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const topicQuery = useAttemptQuery(["writing-topic", { chapterId, topicType }], signal => lessonService.getAvailableWritingTopic(chapterId, topicType, signal), !!chapterId);
+  const topic = topicQuery.data;
+  const isLoading = topicQuery.isLoading;
+  const loadError = topicQuery.error?.message;
   const [hearts, setHearts] = useState(3);
   const [score, setScore] = useState(0);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const load = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-      setTopic(null);
-
-      try {
-        const data = await lessonService.getAvailableWritingTopic(
-          chapterId,
-          topicType,
-        );
-        if (!mounted) return;
-        setTopic(data);
-      } catch {
-        if (!mounted) return;
-        setLoadError("Chưa có đề bài cho lựa chọn này.");
-      } finally {
-        if (mounted) setIsLoading(false);
-      }
-    };
-
-    load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [chapterId, topicType]);
 
   const handleTopicTypeChange = (type: WritingTopicType) => {
     setTopicType(type);
@@ -98,22 +69,20 @@ export default function WritingChapterPage({
             <button
               type="button"
               onClick={() => handleTopicTypeChange(WritingTopicType.Weekly)}
-              className={`rounded-full px-3 py-1.5 transition ${
-                topicType === WritingTopicType.Weekly
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "hover:bg-slate-100"
-              }`}
+              className={`rounded-full px-3 py-1.5 transition ${topicType === WritingTopicType.Weekly
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "hover:bg-slate-100"
+                }`}
             >
               Đề tuần
             </button>
             <button
               type="button"
               onClick={() => handleTopicTypeChange(WritingTopicType.Monthly)}
-              className={`rounded-full px-3 py-1.5 transition ${
-                topicType === WritingTopicType.Monthly
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "hover:bg-slate-100"
-              }`}
+              className={`rounded-full px-3 py-1.5 transition ${topicType === WritingTopicType.Monthly
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "hover:bg-slate-100"
+                }`}
             >
               Đề tháng
             </button>
@@ -127,7 +96,7 @@ export default function WritingChapterPage({
                 {loadError ?? "Không có đề writing cho chapter này."}
               </p>
             ) : (
-              <CheckpointWritingExercise
+              <CheckpointWritingExercise key={topic.id}
                 topic={topic}
                 onSubmitted={handleSubmitted}
               />

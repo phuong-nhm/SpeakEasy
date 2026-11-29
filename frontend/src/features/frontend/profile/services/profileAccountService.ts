@@ -6,9 +6,10 @@ import {
 } from "../types/profile";
 
 export const profileAccountService = {
-  getMyProfile: async (): Promise<AccountProfileDto> => {
+  getMyProfile: async (signal?: AbortSignal): Promise<AccountProfileDto> => {
     return apiClient<AccountProfileDto>("/api/account/my-profile", {
       method: "GET",
+      signal,
     });
   },
 

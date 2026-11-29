@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { Fragment, useEffect } from "react";
 
 import { useAuth } from "@/features/frontend/auth/hooks/useAuth";
 
-export function AuthGuard({ children }: { children: React.ReactNode }) {
+export function AuthGuard({ children }: { children: React.ReactNode; }) {
   const router = useRouter();
-  const { isAuthenticated, isInitialized } = useAuth();
+  const { isAuthenticated, isInitialized, sessionId } = useAuth();
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -25,5 +25,5 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return <Fragment key={sessionId}>{children}</Fragment>;
 }

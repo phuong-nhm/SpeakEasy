@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CreateUpdateListeningPassageDto } from "@/features/admin/listening/types/listening";
 
 interface ListeningImportModalProps {
+  onActionStart?: () => void;
   isOpen: boolean;
   onClose: () => void;
   onImport: (items: CreateUpdateListeningPassageDto[]) => Promise<void>;
@@ -12,6 +13,7 @@ interface ListeningImportModalProps {
 }
 
 function ListeningImportModalContent({
+  onActionStart,
   onClose,
   onImport,
   isSubmitting,
@@ -20,34 +22,25 @@ function ListeningImportModalContent({
   const [jsonError, setJsonError] = useState<string | null>(null);
 
   const handleImport = async () => {
+    onActionStart?.();
     setJsonError(null);
-
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(jsonInput) as unknown;
+      parsed = JSON.parse(jsonInput) as unknown;
 
       if (!Array.isArray(parsed)) {
         setJsonError("Dữ liệu JSON phải là một mảng []!");
         return;
       }
-
+    } catch {
+      setJsonError("Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại.");
+      return;
+    }
+    try {
       await onImport(parsed as CreateUpdateListeningPassageDto[]);
       onClose();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại.";
-
-      const isJsonSyntaxError =
-        message.includes("JSON") ||
-        message.includes("Unexpected") ||
-        message.includes("parse");
-
-      setJsonError(
-        isJsonSyntaxError
-          ? "Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại."
-          : message,
-      );
+      setJsonError(error instanceof Error ? error.message : "Import bài nghe thất bại. Vui lòng thử lại.");
     }
   };
 
@@ -125,7 +118,7 @@ function ListeningImportModalContent({
         </div>
 
         {jsonError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
             {jsonError}
           </div>
         )}

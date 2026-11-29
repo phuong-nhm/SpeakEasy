@@ -57,7 +57,7 @@ jobs:
       # BƯỚC MỚI 1: Cài đặt công cụ dotnet-ef trên máy ảo CI
       # ----------------------------------------------------
       - name: Install dotnet-ef Tool
-        run: dotnet tool install --global dotnet-ef
+        run: dotnet tool install --global dotnet-ef --version "9.*"
 
       # ----------------------------------------------------
       # BƯỚC MỚI 2: Kiểm tra EF Core Migrations (Dry-run)

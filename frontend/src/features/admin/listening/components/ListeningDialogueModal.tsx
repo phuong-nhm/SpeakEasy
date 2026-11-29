@@ -1,5 +1,6 @@
 "use client";
 
+import { QueryError } from "@/components/QueryError";
 import { useEffect, useState } from "react";
 import { LessonDto } from "@/features/admin/lessons/types/lesson";
 import {
@@ -8,6 +9,8 @@ import {
 } from "@/features/admin/sentence-exercises/types/sentence-exercise";
 
 interface ListeningDialogueModalProps {
+  error?: Error | null;
+  onActionStart?: () => void;
   isOpen: boolean;
   isSubmitting: boolean;
   lessons: LessonDto[];
@@ -61,6 +64,8 @@ const createInitialState = (
 };
 
 export function ListeningDialogueModal({
+  error,
+  onActionStart,
   isOpen,
   isSubmitting,
   lessons,
@@ -108,9 +113,15 @@ export function ListeningDialogueModal({
   if (!isOpen) {
     return null;
   }
+  const startAction = () => {
+    onActionStart?.();
+    setSingleErrorText("");
+    setImportErrorText("");
+  };
 
   const handleSingleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    startAction();
 
     if (!formData.lessonId.trim()) {
       setSingleErrorText("Vui lòng chọn Lesson cho dialogue.");
@@ -138,30 +149,40 @@ export function ListeningDialogueModal({
     }
 
     setSingleErrorText("");
-    await onSubmit({
-      lessonId: formData.lessonId,
-      partACorrectSentence: formData.partACorrectSentence.trim(),
-      partADistractorSentence: formData.partADistractorSentence.trim(),
-      partBCorrectSentence: formData.partBCorrectSentence.trim(),
-      partBVietnameseTranslation: formData.partBVietnameseTranslation.trim(),
-    });
+    try {
+      await onSubmit({
+        lessonId: formData.lessonId,
+        partACorrectSentence: formData.partACorrectSentence.trim(),
+        partADistractorSentence: formData.partADistractorSentence.trim(),
+        partBCorrectSentence: formData.partBCorrectSentence.trim(),
+        partBVietnameseTranslation: formData.partBVietnameseTranslation.trim(),
+      });
+    } catch (error) {
+      setSingleErrorText(error instanceof Error ? error.message : "Không thể lưu hội thoại. Vui lòng thử lại.");
+    }
   };
 
   const handleImportJson = async () => {
-    setImportErrorText("");
+    startAction();
 
     if (!jsonInput.trim()) {
       setImportErrorText("Vui lòng dán JSON trước khi import.");
       return;
     }
 
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(jsonInput) as unknown;
+      parsed = JSON.parse(jsonInput) as unknown;
       if (!Array.isArray(parsed)) {
         setImportErrorText("Dữ liệu JSON phải là một mảng [].");
         return;
       }
 
+    } catch {
+      setImportErrorText("Cú pháp JSON không hợp lệ. Vui lòng kiểm tra lại.");
+      return;
+    }
+    try {
       const importedCount = await onImport(
         parsed as (Omit<CreateUpdateSentenceExerciseDto, "lessonId"> & {
           lessonId?: string;
@@ -170,21 +191,7 @@ export function ListeningDialogueModal({
 
       alert(`Import thành công ${importedCount} bản ghi dialogue.`);
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Cú pháp JSON không hợp lệ. Vui lòng kiểm tra lại.";
-
-      const isJsonSyntaxError =
-        message.includes("JSON") ||
-        message.includes("Unexpected") ||
-        message.includes("parse");
-
-      setImportErrorText(
-        isJsonSyntaxError
-          ? "Cú pháp JSON không hợp lệ. Vui lòng kiểm tra lại."
-          : message,
-      );
+      setImportErrorText(error instanceof Error ? error.message : "Import hội thoại thất bại. Vui lòng thử lại.");
     }
   };
 
@@ -214,7 +221,7 @@ export function ListeningDialogueModal({
         <div className="mb-5 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
           <button
             type="button"
-            onClick={() => setActiveTab("single")}
+            onClick={() => { startAction(); setActiveTab("single"); }}
             className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
               activeTab === "single"
                 ? "bg-indigo-600 text-white"
@@ -225,7 +232,7 @@ export function ListeningDialogueModal({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("import")}
+            onClick={() => { startAction(); setActiveTab("import"); }}
             className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
               activeTab === "import"
                 ? "bg-indigo-600 text-white"
@@ -236,10 +243,11 @@ export function ListeningDialogueModal({
           </button>
         </div>
 
+        <QueryError error={singleErrorText || importErrorText ? null : error} />
         {activeTab === "single" ? (
           <form onSubmit={handleSingleSubmit} className="space-y-4">
             {singleErrorText ? (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 {singleErrorText}
               </div>
             ) : null}
@@ -462,7 +470,7 @@ export function ListeningDialogueModal({
             </div>
 
             {importErrorText ? (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 {importErrorText}
               </div>
             ) : null}

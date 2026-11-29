@@ -1,10 +1,9 @@
 import {
-  LessonDto,
   CreateUpdateLessonDto,
-  LessonType,
+  LessonDto
 } from "@/features/admin/lessons/types/lesson";
-import { VocabularyDto } from "@/features/admin/vocabularies/types/vocabulary";
 import { SentenceExerciseDto } from "@/features/admin/sentence-exercises/types/sentence-exercise";
+import { VocabularyDto } from "@/features/admin/vocabularies/types/vocabulary";
 import { apiClient } from "@/lib/apiClient"; // đường dẫn tới apiClient của bạn
 
 // Nếu cần thêm interface cho LessonContentDto thì định nghĩa ở đây hoặc file types
@@ -16,20 +15,20 @@ export interface LessonContentDto {
 
 export const lessonService = {
   // Lấy danh sách bài học theo ChapterId
-  getByChapterId: async (chapterId: string): Promise<LessonDto[]> => {
-    return apiClient<LessonDto[]>(`/api/app/lesson/by-chapter/${chapterId}`);
+  getByChapterId: async (chapterId: string, signal?: AbortSignal): Promise<LessonDto[]> => {
+    return apiClient<LessonDto[]>(`/api/app/lesson/by-chapter/${chapterId}`, { signal });
   },
 
   // Lấy chi tiết một bài học kèm nội dung (Vocab, Sentences)
-  getLessonContent: async (lessonId: string): Promise<LessonContentDto> => {
+  getLessonContent: async (lessonId: string, signal?: AbortSignal): Promise<LessonContentDto> => {
     return apiClient<LessonContentDto>(
-      `/api/app/lesson/lesson-content/${lessonId}`,
+      `/api/app/lesson/lesson-content/${lessonId}`, { signal },
     );
   },
 
   // Lấy chi tiết một bài học theo ID
-  getById: async (id: string): Promise<LessonDto> => {
-    return apiClient<LessonDto>(`/api/app/lesson/${id}`);
+  getById: async (id: string, signal?: AbortSignal): Promise<LessonDto> => {
+    return apiClient<LessonDto>(`/api/app/lesson/${id}`, { signal });
   },
 
   // Tạo mới bài học

@@ -1,8 +1,14 @@
 "use client";
 
+import { useAuthContext } from "@/features/frontend/auth/contexts/AuthContext";
+import { useAttemptQuery, useInvalidateResources, useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { persistLessonCompletion } from "@/lib/lessonCompletion";
+import { queryKeys } from "@/lib/queryKeys";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { reviewService } from "../../review/services/reviewService";
+import { checkSentenceAnswerLocal } from "../services/checkSentenceAnswer";
 import { lessonService } from "../services/lessonService";
 import {
   CheckSentenceAnswerRequest,
@@ -11,11 +17,8 @@ import {
   LessonDto,
   SectionType,
   SentenceExerciseDto,
-  VocabularyDto,
-  VocabularyQuizDto,
+  VocabularyDto
 } from "../types/lesson";
-import { reviewService } from "../../review/services/reviewService";
-import { checkSentenceAnswerLocal } from "../services/checkSentenceAnswer";
 
 const shuffleItems = <T>(items: T[]) => {
   const next = [...items];
@@ -49,24 +52,47 @@ const XP_PER_HEART_LEFT = 10;
 export function useLessonFlow(lessonId: string) {
   const queryClient = useQueryClient();
 
-  // ===== LOAD DATA qua React Query =====
-  const lessonContentQuery = useQuery({
-    queryKey: ["lesson-content", lessonId],
-    queryFn: () => lessonService.getLessonContent(lessonId),
-    enabled: !!lessonId,
+  const { sessionId } = useAuthContext();
+  const isSaving = useIsMutating({ mutationKey: ["session", sessionId] }) > 0;
+  const invalidate = useInvalidateResources();
+  const lessonContentQuery = useAttemptQuery(queryKeys.lessonContent(lessonId), signal => lessonService.getLessonContent(lessonId, signal), !!lessonId);
+  const grammarNoteQuery = useAttemptQuery(queryKeys.grammar(lessonId), signal => lessonService.getGrammarNoteByLesson(lessonId, signal), !!lessonId);
+  const partProgressQuery = useServerQuery(queryKeys.parts(lessonId), signal => lessonService.getPartProgress(lessonId, signal), !!lessonId);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedCompletionSteps = useRef({ lessonId, marked: false, reviewInitialized: false, checked: false, started: false });
+  const failedParts = useRef(new Set<0 | 1 | 2>());
+  const savePart = useServerMutation(async (part: 0 | 1 | 2, assertSession) => {
+    try { await lessonService.markPartCompleted(lessonId, part); }
+    catch (error) { failedParts.current.add(part); throw error; }
+    assertSession();
+    failedParts.current.delete(part);
+    queryClient.setQueryData<Awaited<ReturnType<typeof lessonService.getPartProgress>>>(queryKeys.scoped(sessionId, queryKeys.parts(lessonId)), previous => ({
+      lessonId,
+      isVocabularyCompleted: previous?.isVocabularyCompleted ?? false,
+      isGrammarCompleted: previous?.isGrammarCompleted ?? false,
+      isComprehensiveCompleted: previous?.isComprehensiveCompleted ?? false,
+      [part === 0 ? "isVocabularyCompleted" : part === 1 ? "isGrammarCompleted" : "isComprehensiveCompleted"]: true,
+    }));
+  }, ["part-progress"]);
+  const saveCompletion = useServerMutation(async (_: void, assertSession) => {
+    const current = lessonContentQuery.data?.lesson;
+    if (!current) return;
+    await persistLessonCompletion(savedCompletionSteps.current, {
+      wasCompleted: async () => (await lessonService.getMyProgress())
+        .some(item => item.lessonId === current.id && item.isCompleted),
+      markCompleted: () => lessonService.markLessonCompleted(current.id),
+      initializeReview: () => reviewService.initReview(current.id),
+      invalidate: () => invalidate(["user-progress", "due-reviews"]),
+      assertSession,
+    });
   });
-
-  const grammarNoteQuery = useQuery({
-    queryKey: ["grammar-note", lessonId],
-    queryFn: () => lessonService.getGrammarNoteByLesson(lessonId),
-    enabled: !!lessonId,
-  });
-
-  const partProgressQuery = useQuery({
-    queryKey: ["part-progress", lessonId],
-    queryFn: () => lessonService.getPartProgress(lessonId),
-    enabled: !!lessonId,
-  });
+  const retrySave = async () => {
+    setSaveError(null);
+    try {
+      for (const part of [...failedParts.current]) await savePart.mutateAsync(part);
+      if (savedCompletionSteps.current.started) await saveCompletion.mutateAsync();
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "Lưu tiến độ thất bại."); }
+  };
 
   const lesson: LessonDto | null = lessonContentQuery.data?.lesson ?? null;
   const vocabularies: VocabularyDto[] =
@@ -84,8 +110,8 @@ export function useLessonFlow(lessonId: string) {
 
   const loadError =
     lessonContentQuery.isError ||
-    grammarNoteQuery.isError ||
-    partProgressQuery.isError
+      grammarNoteQuery.isError ||
+      (partProgressQuery.isError && partProgressQuery.data === undefined)
       ? "Không thể tải dữ liệu bài học."
       : null;
 
@@ -166,6 +192,7 @@ export function useLessonFlow(lessonId: string) {
   const [syncedLessonId, setSyncedLessonId] = useState(lessonId);
   if (syncedLessonId !== lessonId) {
     setSyncedLessonId(lessonId);
+    setSaveError(null);
     setHearts(DEFAULT_HEARTS);
     setSelectedPart(null);
     setCurrentIndex(0);
@@ -183,6 +210,8 @@ export function useLessonFlow(lessonId: string) {
   }
   useEffect(() => {
     startedAtRef.current = Date.now();
+    savedCompletionSteps.current = { lessonId, marked: false, reviewInitialized: false, checked: false, started: false };
+    failedParts.current.clear();
   }, [lessonId]);
   // Đồng bộ completedParts từ server - chỉ sync đúng 1 lần cho mỗi Lesson,
   // ngay khi partProgress vừa load xong; sau đó completeCurrentPart() tự
@@ -241,9 +270,9 @@ export function useLessonFlow(lessonId: string) {
     selectedPart === null
       ? overviewProgress
       : Math.min(
-          100,
-          33 * lessonParts.indexOf(currentPart) + currentPartProgress,
-        );
+        100,
+        33 * lessonParts.indexOf(currentPart) + currentPartProgress,
+      );
 
   const hasAnswerSelected = () => {
     if (!currentQuestion) return false;
@@ -363,44 +392,17 @@ export function useLessonFlow(lessonId: string) {
     setCurrentIndex(0);
     resetCurrentState();
 
-    try {
-      let wasCompletedBefore = false;
-      try {
-        const chapterProgress = await lessonService.getProgressByChapter(
-          lesson.chapterId,
-        );
-        wasCompletedBefore = chapterProgress.some(
-          (p) => p.lessonId === lesson.id && p.isCompleted,
-        );
-      } catch {
-        wasCompletedBefore = false;
-      }
-
-      const tasks: Promise<unknown>[] = [
-        lessonService.markLessonCompleted(lesson.id),
-      ];
-
-      if (!wasCompletedBefore) {
-        tasks.push(reviewService.initReview(lesson.id));
-      }
-
-      await Promise.all(tasks);
-
-      // Lesson vừa hoàn thành -> Dashboard/Roadmap đang cache "user-progress"
-      // cần fetch lại để thấy Lesson này completed ngay khi quay về,
-      // không phải đợi F5
-      queryClient.invalidateQueries({ queryKey: ["user-progress"] });
-    } catch {
-      // Không chặn UI nếu submit lỗi - người dùng đã thấy summary rồi
-    }
+    savedCompletionSteps.current.started = true;
+    try { await saveCompletion.mutateAsync(); }
+    catch (error) { setSaveError(error instanceof Error ? error.message : "Lưu tiến độ thất bại."); }
   };
 
   const completeCurrentPart = () => {
     if (!selectedPart || !lesson) return;
 
-    lessonService
-      .markPartCompleted(lesson.id, PART_INDEX_MAP[selectedPart])
-      .catch(() => {});
+    void savePart.mutateAsync(PART_INDEX_MAP[selectedPart]).catch(error => {
+      setSaveError(error instanceof Error ? error.message : "Lưu tiến độ thất bại.");
+    });
 
     setCompletedParts((prev) => ({
       ...prev,
@@ -488,6 +490,7 @@ export function useLessonFlow(lessonId: string) {
   const cancelExit = () => setShowExitConfirm(false);
 
   return {
+    saveError, retrySave, isSaving,
     lesson,
     grammarNote,
     loading,

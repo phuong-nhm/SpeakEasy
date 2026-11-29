@@ -1,5 +1,5 @@
-import { apiClient } from "@/lib/apiClient";
 import { UserWritingDto } from "@/features/admin/student-writings/types/user-writings";
+import { apiClient } from "@/lib/apiClient";
 
 type GetListForAdminParams = {
   userId?: string;
@@ -20,7 +20,7 @@ type PagedResponse<T> = {
 
 const normalizeListResponse = <T>(
   response: PagedResponse<T> | T[] | null | undefined,
-): { totalCount: number; items: T[] } => {
+): { totalCount: number; items: T[]; } => {
   if (Array.isArray(response)) {
     return { totalCount: response.length, items: response };
   }
@@ -37,7 +37,7 @@ const normalizeListResponse = <T>(
 
 export const userWritingService = {
   getListForAdmin: async (
-    params: GetListForAdminParams = {},
+    params: GetListForAdminParams = {}, signal?: AbortSignal
   ): Promise<AdminWritingListResult> => {
     const query = new URLSearchParams();
 
@@ -53,16 +53,16 @@ export const userWritingService = {
     const endpoint = `/api/app/user-writing/for-admin${query.toString() ? `?${query.toString()}` : ""}`;
     const response = await apiClient<
       PagedResponse<UserWritingDto> | UserWritingDto[]
-    >(endpoint);
+    >(endpoint, { signal });
 
     return normalizeListResponse(response);
   },
 
   getDetailForAdmin: async (
-    writingId: string,
+    writingId: string, signal?: AbortSignal
   ): Promise<UserWritingDto | undefined> => {
     const response = await apiClient<UserWritingDto | null>(
-      `/api/app/user-writing/detail-for-admin/${encodeURIComponent(writingId)}`,
+      `/api/app/user-writing/detail-for-admin/${encodeURIComponent(writingId)}`, { signal },
     );
 
     return response ?? undefined;

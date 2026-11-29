@@ -1,5 +1,5 @@
-import { API_BASE_URL, apiClient, clearToken, setToken } from "@/lib/apiClient";
 import { User } from "@/features/frontend/auth/types/auth";
+import { API_BASE_URL, apiClient, clearToken, setToken } from "@/lib/apiClient";
 
 const CLIENT_ID = "EnglishLearningApp_App";
 const DEFAULT_SCOPE = "EnglishLearningApp";
@@ -27,7 +27,7 @@ interface MyProfileResponse {
   surname?: string;
 }
 
-const mapProfileToUser = (profile: MyProfileResponse): User => {
+export const mapProfileToUser = (profile: MyProfileResponse): User => {
   const email = profile.email ?? profile.emailAddress ?? "";
 
   return {
@@ -40,7 +40,7 @@ const mapProfileToUser = (profile: MyProfileResponse): User => {
 };
 
 export const authService = {
-  login: async (email: string, password: string): Promise<User> => {
+  login: async (email: string, password: string): Promise<void> => {
     const body = new URLSearchParams({
       grant_type: "password",
       username: email,
@@ -79,7 +79,7 @@ export const authService = {
 
     setToken(tokenData.access_token);
 
-    return authService.getCurrentUser();
+
   },
 
   register: async (payload: RegisterPayload): Promise<void> => {

@@ -1,33 +1,36 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useAttemptQuery, useServerQuery } from "@/hooks/useServerQuery";
+import { queryKeys } from "@/lib/queryKeys";
+import { useEffect, useRef, useState } from "react";
 
-import { matchingGameService } from "@/features/frontend/review/services/matchingGameService";
 import {
-  MatchingGameDto,
   MatchingItemDto,
-  WordType,
+  WordType
 } from "@/features/frontend/lesson/types/lesson";
-import {
-  ChapterDto,
-  LevelDto,
-} from "@/features/frontend/dashboard/types/roadmap";
-import { useSafeAsyncEffect } from "@/hooks/useSafeAsyncEffect";
+import { matchingGameService } from "@/features/frontend/review/services/matchingGameService";
 import styles from "./MatchingGameClient.module.css";
 
 const GAME_SECONDS = 120;
 const WRONG_FLASH_DELAY = 500;
 
 export default function MatchingGameClient() {
-  const [levels, setLevels] = useState<LevelDto[]>([]);
-  const [chapters, setChapters] = useState<ChapterDto[]>([]);
-  const [selectedLevelId, setSelectedLevelId] = useState<string>("");
-  const [selectedChapterId, setSelectedChapterId] = useState<string>("");
-  const [loadingChapters, setLoadingChapters] = useState(false);
-
-  const [game, setGame] = useState<MatchingGameDto | null>(null);
-  const [isStarting, setIsStarting] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [levelChoice, setLevelChoice] = useState<string | null>(null);
+  const [chapterChoice, setChapterChoice] = useState<string | null>(null);
+  const levelsQuery = useServerQuery(queryKeys.levels(100), signal => matchingGameService.getLevels(signal));
+  const levels = levelsQuery.data?.items ?? [];
+  const selectedLevelId = levels.find(x => x.id === levelChoice)?.id ?? levels[0]?.id ?? "";
+  const chaptersQuery = useServerQuery(queryKeys.chapters(selectedLevelId), signal => matchingGameService.getChaptersByLevel(selectedLevelId, signal), !!selectedLevelId);
+  const chapters = chaptersQuery.data ?? [];
+  const selectedChapterId = chapters.find(x => x.id === chapterChoice)?.id ?? chapters[0]?.id ?? "";
+  const setSelectedLevelId = (id: string) => { setLevelChoice(id); setChapterChoice(null); };
+  const setSelectedChapterId = setChapterChoice;
+  const loadingChapters = chaptersQuery.isLoading;
+  const [request, setRequest] = useState<{ chapterId: string; attempt: string; } | null>(null);
+  const gameQuery = useAttemptQuery(["matching-game", request, { count: 8 }], signal => matchingGameService.getGameForChapter(request!.chapterId, 8, signal), !!request);
+  const game = request ? gameQuery.data ?? null : null;
+  const isStarting = gameQuery.isLoading;
+  const loadError = levelsQuery.error?.message ?? chaptersQuery.error?.message ?? gameQuery.error?.message ?? null;
 
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
@@ -50,42 +53,6 @@ export default function MatchingGameClient() {
     [WordType.Phrase]: "phr",
     [WordType.Other]: "",
   };
-  useSafeAsyncEffect(async (isMounted) => {
-    try {
-      const result = await matchingGameService.getLevels();
-      if (!isMounted()) return;
-      setLevels(result.items);
-      if (result.items.length > 0) {
-        setSelectedLevelId(result.items[0].id);
-      }
-    } catch {
-      if (isMounted()) setLevels([]);
-    }
-  }, []);
-
-  useSafeAsyncEffect(
-    async (isMounted) => {
-      if (!selectedLevelId) return;
-
-      setLoadingChapters(true);
-      try {
-        const data =
-          await matchingGameService.getChaptersByLevel(selectedLevelId);
-        if (!isMounted()) return;
-        setChapters(data);
-        setSelectedChapterId(data[0]?.id ?? "");
-      } catch {
-        if (isMounted()) {
-          setChapters([]);
-          setSelectedChapterId("");
-        }
-      } finally {
-        if (isMounted()) setLoadingChapters(false);
-      }
-    },
-    [selectedLevelId],
-  );
-
   useEffect(() => {
     return () => {
       if (wrongTimeoutRef.current) window.clearTimeout(wrongTimeoutRef.current);
@@ -104,32 +71,11 @@ export default function MatchingGameClient() {
     return () => window.clearInterval(id);
   }, [isRunning]);
 
-  const handleStart = async () => {
-    if (!selectedChapterId) return;
-
-    setIsStarting(true);
-    setLoadError(null);
-    setGame(null);
-
-    try {
-      const data = await matchingGameService.getGameForChapter(
-        selectedChapterId,
-        8,
-      );
-      setGame(data);
-      setSelectedWordId(null);
-      setMatchedIds(new Set());
-      setWrongPair(null);
-      setScore(0);
-      setCombo(0);
-      setTimeLeft(GAME_SECONDS);
-    } catch {
-      setLoadError(
-        "Chapter này chưa đủ từ vựng để chơi, chọn chapter khác nhé.",
-      );
-    } finally {
-      setIsStarting(false);
-    }
+  const handleStart = () => {
+    if (!selectedChapterId || isStarting) return;
+    setRequest({ chapterId: selectedChapterId, attempt: crypto.randomUUID() });
+    setSelectedWordId(null); setMatchedIds(new Set()); setWrongPair(null);
+    setScore(0); setCombo(0); setTimeLeft(GAME_SECONDS);
   };
 
   const handleSelectWord = (word: MatchingItemDto) => {
@@ -311,7 +257,7 @@ export default function MatchingGameClient() {
               <p className={styles.resultText}>Tổng điểm: {score}</p>
               <button
                 className={styles.resultButton}
-                onClick={() => setGame(null)}
+                onClick={() => setRequest(null)}
               >
                 Chơi chapter khác
               </button>
@@ -324,7 +270,7 @@ export default function MatchingGameClient() {
               <p className={styles.resultText}>Tổng điểm: {score}</p>
               <button
                 className={styles.resultButton}
-                onClick={() => setGame(null)}
+                onClick={() => setRequest(null)}
               >
                 Chơi chapter khác
               </button>

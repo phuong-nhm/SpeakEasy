@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { UserWritingDto } from "@/features/admin/student-writings/types/user-writings";
 import userWritingService from "@/features/admin/student-writings/services/userWritingService";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { useState } from "react";
 
 type UserWritingFilter = {
   userId?: string;
@@ -8,129 +8,58 @@ type UserWritingFilter = {
 };
 
 export function useUserWriting() {
-  const [data, setData] = useState<UserWritingDto[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [mutationError, setError] = useState<string | null>(null);
   const [skipCount, setSkipCount] = useState(0);
   const [maxResultCount, setMaxResultCount] = useState(10);
-  const [totalCount, setTotalCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [filter, setFilter] = useState<UserWritingFilter>({});
-  const [selectedWriting, setSelectedWriting] = useState<UserWritingDto | null>(
-    null,
-  );
+  const [selectedWritingId, setSelectedWritingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const loadData = useCallback(
-    async (
-      nextFilter: UserWritingFilter = filter,
-      nextSkipCount = skipCount,
-      nextMaxResultCount = maxResultCount,
-    ) => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const result = await userWritingService.getListForAdmin({
-          userId: nextFilter.userId,
-          topicId: nextFilter.topicId,
-          skipCount: nextSkipCount,
-          maxResultCount: nextMaxResultCount,
-        });
-
-        setData(result.items);
-        setTotalCount(result.totalCount);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to load writings.";
-        setError(message);
-        setData([]);
-        setTotalCount(0);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [filter, maxResultCount, skipCount],
-  );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadData();
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [loadData]);
-
-  const updateFilter = useCallback((nextFilter: Partial<UserWritingFilter>) => {
+  const params = { ...filter, skipCount, maxResultCount };
+  const listQuery = useServerQuery(["student-writings", "list", params], signal => userWritingService.getListForAdmin(params, signal));
+  const detailQuery = useServerQuery(["student-writings", "detail", selectedWritingId], async signal => (await userWritingService.getDetailForAdmin(selectedWritingId!, signal)) ?? null, !!selectedWritingId);
+  const { mutateAsync: removeWriting, isPending: deleting } = useServerMutation(userWritingService.deleteWriting, ["student-writings"]);
+  const data = listQuery.data?.items ?? [];
+  const totalCount = listQuery.data?.totalCount ?? 0;
+  const selectedWriting = detailQuery.data ?? null;
+  const loading = listQuery.isLoading || deleting;
+  const detailLoading = detailQuery.isLoading;
+  const queryError = listQuery.error ?? detailQuery.error;
+  const error = mutationError ?? queryError?.message ?? null;
+  const loadData = () => listQuery.refetch();
+  const updateFilter = (nextFilter: Partial<UserWritingFilter>) => {
     setFilter((previous) => ({
       ...previous,
       ...nextFilter,
     }));
     setSkipCount(0);
     setCurrentPage(1);
-  }, []);
+  };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / maxResultCount));
+  if (listQuery.data && (currentPage > totalPages || skipCount > (totalPages - 1) * maxResultCount)) {
+    setCurrentPage(totalPages);
+    setSkipCount((totalPages - 1) * maxResultCount);
+  }
 
-  const handlePageChange = useCallback(
-    (nextPage: number) => {
-      const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
-      const nextSkipCount = (normalizedPage - 1) * maxResultCount;
+  const handlePageChange = (nextPage: number) => {
+    const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
+    const nextSkipCount = (normalizedPage - 1) * maxResultCount;
 
-      setCurrentPage(normalizedPage);
-      setSkipCount(nextSkipCount);
-    },
-    [maxResultCount, totalPages],
-  );
+    setCurrentPage(normalizedPage);
+    setSkipCount(nextSkipCount);
+  };
 
-  const openDetailModal = useCallback(async (writingId: string) => {
-    setDetailLoading(true);
+  const openDetailModal = (id: string) => { setError(null); setSelectedWritingId(id); };
+  const closeDetailModal = () => setSelectedWritingId(null);
+  const deleteWriting = async (id: string) => {
     setError(null);
-
     try {
-      const writing = await userWritingService.getDetailForAdmin(writingId);
-      setSelectedWriting(writing ?? null);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to fetch writing detail.";
-      setError(message);
-      setSelectedWriting(null);
-    } finally {
-      setDetailLoading(false);
-    }
-  }, []);
-
-  const closeDetailModal = useCallback(() => {
-    setSelectedWriting(null);
-  }, []);
-
-  const deleteWriting = useCallback(
-    async (writingId: string) => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const isDeleted = await userWritingService.deleteWriting(writingId);
-
-        if (!isDeleted) {
-          throw new Error("Writing not found.");
-        }
-
-        await loadData(filter, skipCount, maxResultCount);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to delete writing.";
-        setError(message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [filter, loadData, maxResultCount, skipCount],
-  );
-
+      await removeWriting(id);
+      if (selectedWritingId === id) setSelectedWritingId(null);
+    } catch (error) { setError(error instanceof Error ? error.message : "Failed to delete writing."); }
+  };
   return {
     data,
     writings: data,

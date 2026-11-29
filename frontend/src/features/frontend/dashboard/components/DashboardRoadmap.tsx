@@ -21,7 +21,15 @@ export function DashboardRoadmap() {
     setSelectedChapterId,
   } = useRoadmap();
 
-  if (loading || !selectedLevel) {
+  if (error) {
+    return (
+      <div className="rounded-3xl border border-rose-200 bg-white p-6 text-center shadow-sm">
+        <p className="text-sm font-semibold text-rose-600">{error}</p>
+      </div>
+    );
+  }
+
+  if (loading) {
     return (
       <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="animate-pulse space-y-4">
@@ -37,17 +45,7 @@ export function DashboardRoadmap() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="rounded-3xl border border-rose-200 bg-white p-6 text-center shadow-sm">
-        <p className="text-sm font-semibold text-rose-600">{error}</p>
-      </div>
-    );
-  }
-
-  const selectedLevelIndex = levels.findIndex(
-    (level) => level.id === selectedLevel.id,
-  );
+  if (!selectedLevel) return <p className="p-6 text-slate-500">Chưa có lộ trình học.</p>;
 
   const allLessons = chapters.flatMap((chapter) => chapter.lessons);
   const completedLessons = allLessons.filter(
@@ -79,7 +77,7 @@ export function DashboardRoadmap() {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          {levels.map((level, index) => {
+          {levels.map((level) => {
             const isActive = selectedLevelId === level.id;
 
             return (
@@ -87,11 +85,10 @@ export function DashboardRoadmap() {
                 key={level.id}
                 type="button"
                 onClick={() => setSelectedLevelId(level.id)}
-                className={`rounded-2xl border px-4 py-3 text-left transition ${
-                  isActive
-                    ? "border-indigo-600 bg-indigo-600 text-white shadow-lg shadow-indigo-100"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
-                }`}
+                className={`rounded-2xl border px-4 py-3 text-left transition ${isActive
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-lg shadow-indigo-100"
+                  : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
+                  }`}
               >
                 <div className="mt-1 text-sm font-bold">{level.name}</div>
               </button>
@@ -124,11 +121,10 @@ export function DashboardRoadmap() {
         ) : (
           <div className="max-h-[420px] overflow-y-auto pr-1">
             <div
-              className={`grid gap-4 ${
-                chapters.length > 3
-                  ? "md:grid-cols-2 xl:grid-cols-3"
-                  : "md:grid-cols-2"
-              }`}
+              className={`grid gap-4 ${chapters.length > 3
+                ? "md:grid-cols-2 xl:grid-cols-3"
+                : "md:grid-cols-2"
+                }`}
             >
               {chapters.map((chapter) => (
                 <ChapterCard

@@ -1,12 +1,10 @@
 "use client";
 
+import { useAuthContext } from "@/features/frontend/auth/contexts/AuthContext";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { queryKeys } from "@/lib/queryKeys";
+import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
 
 import { LessonDto } from "@/features/frontend/lesson/types/lesson";
 import { roadmapService } from "../services/roadmapService";
@@ -19,7 +17,7 @@ import {
   UserProgressDto,
 } from "../types/roadmap";
 
-const sortByOrderIndex = <T extends { orderIndex: number }>(items: T[]) =>
+const sortByOrderIndex = <T extends { orderIndex: number; }>(items: T[]) =>
   [...items].sort((a, b) => a.orderIndex - b.orderIndex);
 
 function buildLessonViews(
@@ -67,8 +65,10 @@ function getChapterStatus(lessons: RoadmapLessonView[]): LessonStatus {
   return "unlocked";
 }
 
+const empty: never[] = [];
+
 export function useRoadmap() {
-  const queryClient = useQueryClient();
+  const { sessionId, isAuthenticated } = useAuthContext();
 
   const [selectedLevelId, setSelectedLevelIdState] = useState<string | null>(
     null,
@@ -80,17 +80,11 @@ export function useRoadmap() {
   // ==========================================
   // BÀI TẬP 1: Khởi tạo các Query cơ bản
   // ==========================================
-  const levelsQuery = useQuery({
-    queryKey: ["levels"],
-    queryFn: () => roadmapService.getLevels(),
-  });
-  const progressQuery = useQuery({
-    queryKey: ["user-progress"],
-    queryFn: () => roadmapService.getMyProgress(),
-  });
+  const levelsQuery = useServerQuery(queryKeys.levels(100), signal => roadmapService.getLevels(100, signal));
+  const progressQuery = useServerQuery(queryKeys.progress, signal => roadmapService.getMyProgress(signal));
 
-  const levels: LevelDto[] = levelsQuery.data?.items ?? [];
-  const progress: UserProgressDto[] = progressQuery.data ?? [];
+  const levels: LevelDto[] = levelsQuery.data?.items ?? empty;
+  const progress: UserProgressDto[] = progressQuery.data ?? empty;
 
   // Level đang hiệu lực: cái user bấm chọn, hoặc cái đầu tiên nếu chưa chọn gì
   const effectiveLevelId = selectedLevelId ?? levels[0]?.id ?? null;
@@ -98,12 +92,7 @@ export function useRoadmap() {
   // ==========================================
   // BÀI TẬP 2: Dependent Query (chaptersQuery)
   // ==========================================
-  const chaptersQuery = useQuery({
-    queryKey: ["chapters", effectiveLevelId],
-    queryFn: () =>
-      roadmapService.getChaptersByLevel(effectiveLevelId as string),
-    enabled: !!effectiveLevelId,
-  });
+  const chaptersQuery = useServerQuery(queryKeys.chapters(effectiveLevelId ?? ""), signal => roadmapService.getChaptersByLevel(effectiveLevelId!, signal), !!effectiveLevelId);
 
   const chapters: ChapterDto[] = useMemo(
     () => sortByOrderIndex(chaptersQuery.data ?? []),
@@ -115,8 +104,9 @@ export function useRoadmap() {
   // ==========================================
   const lessonQueries = useQueries({
     queries: chapters.map((chapter) => ({
-      queryKey: ["lessons", chapter.id],
-      queryFn: () => roadmapService.getLessonsByChapter(chapter.id),
+      queryKey: queryKeys.scoped(sessionId, queryKeys.lessons(chapter.id)),
+      queryFn: ({ signal }: { signal: AbortSignal; }) => roadmapService.getLessonsByChapter(chapter.id, signal),
+      enabled: isAuthenticated,
     })),
   });
 
@@ -192,24 +182,9 @@ export function useRoadmap() {
   }, []);
 
   // ==========================================
-  // BÀI TẬP 4: Optimistic Update với useMutation
+  // Lưu tiến độ rồi invalidate cache sau khi mutation thành công.
   // ==========================================
-  const markLessonMutation = useMutation({
-    mutationFn: (lessonId: string) =>
-      roadmapService.markLessonCompleted(lessonId),
-    onSuccess: (_data, lessonId) => {
-      queryClient.setQueryData<UserProgressDto[]>(["user-progress"], (prev) => {
-        const list = prev ?? [];
-        const exists = list.some((p) => p.lessonId === lessonId);
-        if (exists) {
-          return list.map((p) =>
-            p.lessonId === lessonId ? { ...p, isCompleted: true } : p,
-          );
-        }
-        return [...list, { id: lessonId, lessonId, isCompleted: true }];
-      });
-    },
-  });
+  const markLessonMutation = useServerMutation(roadmapService.markLessonCompleted, ["user-progress"]);
 
   const markLessonCompleted = useCallback(
     async (lessonId: string) => {
@@ -223,7 +198,7 @@ export function useRoadmap() {
   );
 
   const error =
-    levelsQuery.isError || progressQuery.isError || chaptersQuery.isError
+    levelsQuery.isError || progressQuery.isError || chaptersQuery.isError || lessonQueries.some(query => query.isError)
       ? "Không thể tải dữ liệu lộ trình học."
       : null;
 

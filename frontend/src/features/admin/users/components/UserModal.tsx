@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import {
   CreateIdentityUserDto,
-  IdentityUserDto,
   IdentityRoleLookupDto,
+  IdentityUserDto,
   UpdateIdentityUserDto,
 } from "@/features/admin/users/types/users";
+import { useState } from "react";
 
 interface UserModalProps {
+  isLoading?: boolean;
+  isSaving?: boolean;
+  error?: string | null;
+  roleError?: Error | null;
+  onRetryRoles?: () => void;
   isOpen: boolean;
   editingUser: IdentityUserDto | null;
   roles: IdentityRoleLookupDto[];
@@ -162,11 +167,10 @@ function UserModalForm({
                 type="button"
                 key={r.id}
                 onClick={() => handleToggleRole(r.name)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors ${
-                  isSelected
-                    ? "bg-indigo-600 text-white border-indigo-600"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                }`}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors ${isSelected
+                  ? "bg-indigo-600 text-white border-indigo-600"
+                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                  }`}
               >
                 {isSelected ? "✓ " : ""}
                 {r.name}
@@ -213,6 +217,11 @@ function UserModalForm({
 }
 
 export function UserModal({
+  isLoading,
+  isSaving,
+  error,
+  roleError,
+  onRetryRoles,
   isOpen,
   editingUser,
   roles,
@@ -220,6 +229,7 @@ export function UserModal({
   onSave,
 }: UserModalProps) {
   if (!isOpen) return null;
+  const hasRoleNames = Array.isArray(editingUser?.roleNames);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -236,13 +246,17 @@ export function UserModal({
           </button>
         </div>
 
-        <UserModalForm
-          key={`${editingUser?.id || "new-user"}-${(editingUser?.roleNames ?? []).join("|")}`}
-          editingUser={editingUser}
-          roles={roles}
-          onClose={onClose}
-          onSave={onSave}
-        />
+        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        {isLoading && !hasRoleNames ? <p role="status">Đang tải vai trò...</p> : roleError && !hasRoleNames ?
+          <button type="button" onClick={onRetryRoles}>Thử tải vai trò lại</button> : <fieldset disabled={isSaving}>
+            <UserModalForm
+              key={`${editingUser?.id || "new-user"}-${(editingUser?.roleNames ?? []).join("|")}`}
+              editingUser={editingUser}
+              roles={roles}
+              onClose={onClose}
+              onSave={onSave}
+            />
+          </fieldset>}
       </div>
     </div>
   );

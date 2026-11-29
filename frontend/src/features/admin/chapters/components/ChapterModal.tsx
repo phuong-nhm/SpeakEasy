@@ -1,7 +1,9 @@
+import { QueryError } from "@/components/QueryError";
 import { ChapterDto } from "@/features/admin/chapters/types/chapter";
 
 interface ChapterModalProps {
   isOpen: boolean;
+  error?: Error | null;
   editingChapter: ChapterDto | null;
   title: string;
   orderIndex: number;
@@ -14,6 +16,7 @@ interface ChapterModalProps {
 
 export function ChapterModal({
   isOpen,
+  error,
   editingChapter,
   title,
   orderIndex,
@@ -32,6 +35,7 @@ export function ChapterModal({
           {editingChapter ? "Sửa Chapter" : "Thêm Chapter Mới"}
         </h2>
         <form onSubmit={onSubmit} className="space-y-4">
+          <QueryError error={error} />
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Tiêu đề Chapter

@@ -1,9 +1,10 @@
 "use client";
 
+import { useAttemptQuery } from "@/hooks/useServerQuery";
 import { useEffect, useState } from "react";
 
 import { lessonService } from "../services/lessonService";
-import { MatchingGameDto, MatchingItemDto } from "../types/lesson";
+import { MatchingItemDto } from "../types/lesson";
 import { WORD_TYPE_LABELS } from "../utils/wordTypeLabel";
 
 interface PassiveRecallGameProps {
@@ -15,8 +16,9 @@ export function PassiveRecallGame({
   lessonId,
   onComplete,
 }: PassiveRecallGameProps) {
-  const [game, setGame] = useState<MatchingGameDto | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const gameQuery = useAttemptQuery(["passive-recall", lessonId], signal => lessonService.getMatchingGameForSummary(lessonId, signal), !!lessonId);
+  const game = gameQuery.data ?? null;
+  const isLoading = gameQuery.isLoading;
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
   const [wrongPair, setWrongPair] = useState<{
@@ -24,26 +26,7 @@ export function PassiveRecallGame({
     meaningId: string;
   } | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-
-    lessonService
-      .getMatchingGameForSummary(lessonId)
-      .then((data) => {
-        if (mounted) setGame(data);
-      })
-      .catch(() => {
-        if (mounted) onComplete();
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId]);
+  useEffect(() => { if (gameQuery.isError) onComplete(); }, [gameQuery.isError, onComplete]);
 
   const isFinished =
     game !== null && matchedIds.size === game.wordColumn.length;
@@ -113,15 +96,14 @@ export function PassiveRecallGame({
                 type="button"
                 onClick={() => handleSelectWord(word)}
                 disabled={isMatched}
-                className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                  isMatched
-                    ? "border-emerald-300 bg-emerald-100 text-emerald-700"
-                    : isWrong
-                      ? "border-rose-300 bg-rose-100 text-rose-700"
-                      : isSelected
-                        ? "border-violet-300 bg-violet-100 text-violet-700"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-200 hover:bg-violet-50"
-                }`}
+                className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${isMatched
+                  ? "border-emerald-300 bg-emerald-100 text-emerald-700"
+                  : isWrong
+                    ? "border-rose-300 bg-rose-100 text-rose-700"
+                    : isSelected
+                      ? "border-violet-300 bg-violet-100 text-violet-700"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-200 hover:bg-violet-50"
+                  }`}
               >
                 {word.text}
                 {WORD_TYPE_LABELS[word.wordType] && (
@@ -145,13 +127,12 @@ export function PassiveRecallGame({
                 type="button"
                 onClick={() => handleSelectMeaning(meaning)}
                 disabled={isMatched || !selectedWordId}
-                className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                  isMatched
-                    ? "border-emerald-300 bg-emerald-100 text-emerald-700"
-                    : isWrong
-                      ? "border-rose-300 bg-rose-100 text-rose-700"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-violet-200 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60"
-                }`}
+                className={`w-full rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${isMatched
+                  ? "border-emerald-300 bg-emerald-100 text-emerald-700"
+                  : isWrong
+                    ? "border-rose-300 bg-rose-100 text-rose-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-violet-200 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  }`}
               >
                 {meaning.text}
                 {WORD_TYPE_LABELS[meaning.wordType] && (

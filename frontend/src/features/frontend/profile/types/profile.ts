@@ -36,6 +36,8 @@ export interface LearningStatsDto {
 }
 
 export interface AccountProfileDto {
+  id?: string;
+  emailAddress?: string;
   userName?: string;
   email?: string;
   name?: string;

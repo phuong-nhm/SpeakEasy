@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CreateUpdateSentenceExerciseDto } from "@/features/admin/sentence-exercises/types/sentence-exercise";
 
 interface SentenceImportModalProps {
+  onActionStart?: () => void;
   isOpen: boolean;
   onClose: () => void;
   onImport: (
@@ -16,6 +17,7 @@ interface SentenceImportModalProps {
 }
 
 function SentenceImportModalContent({
+  onActionStart,
   onClose,
   onImport,
   isSubmitting,
@@ -24,41 +26,32 @@ function SentenceImportModalContent({
   const [jsonError, setJsonError] = useState<string | null>(null);
 
   const handleImport = async () => {
+    onActionStart?.();
     setJsonError(null);
-
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(jsonInput) as unknown;
+      parsed = JSON.parse(jsonInput) as unknown;
 
       if (!Array.isArray(parsed)) {
         setJsonError("Dữ liệu JSON phải là một mảng []!");
         return;
       }
+    } catch {
+      setJsonError("Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại.");
+      return;
+    }
+    const rawItems = parsed as (Omit<
+      CreateUpdateSentenceExerciseDto,
+      "lessonId"
+    > & {
+      lessonId?: string;
+    })[];
 
-      const rawItems = parsed as (Omit<
-        CreateUpdateSentenceExerciseDto,
-        "lessonId"
-      > & {
-        lessonId?: string;
-      })[];
-
+    try {
       await onImport(rawItems);
       onClose();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại.";
-
-      const isJsonSyntaxError =
-        message.includes("JSON") ||
-        message.includes("Unexpected") ||
-        message.includes("parse");
-
-      setJsonError(
-        isJsonSyntaxError
-          ? "Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại."
-          : message,
-      );
+      setJsonError(error instanceof Error ? error.message : "Import bài tập thất bại. Vui lòng thử lại.");
     }
   };
 
@@ -141,7 +134,7 @@ function SentenceImportModalContent({
         </div>
 
         {jsonError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
             {jsonError}
           </div>
         )}

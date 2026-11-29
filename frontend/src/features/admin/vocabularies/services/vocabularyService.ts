@@ -1,6 +1,6 @@
 import {
-  VocabularyDto,
   CreateUpdateVocabularyDto,
+  VocabularyDto,
 } from "@/features/admin/vocabularies/types/vocabulary";
 import { API_BASE_URL, apiClient, resolveMediaUrl } from "@/lib/apiClient";
 
@@ -54,15 +54,16 @@ const normalizeInputForWrite = (
 });
 
 export const vocabularyService = {
-  getByLessonId: async (lessonId: string): Promise<VocabularyDto[]> => {
+  getByLessonId: async (lessonId: string, signal?: AbortSignal): Promise<VocabularyDto[]> => {
     let data: VocabularyDto[];
     try {
       data = await apiClient<VocabularyDto[]>(
-        `/api/app/vocabulary/by-lesson/${lessonId}`,
+        `/api/app/vocabulary/by-lesson/${lessonId}`, { signal },
       );
-    } catch {
+    } catch (error) {
+      if ((error as { status?: number }).status !== 404) throw error;
       data = await apiClient<VocabularyDto[]>(
-        `/api/app/vocabulary/get-list-by-lesson?lessonId=${encodeURIComponent(lessonId)}`,
+        `/api/app/vocabulary/get-list-by-lesson?lessonId=${encodeURIComponent(lessonId)}`, { signal },
       );
     }
     return data.map(normalizeVocabulary);

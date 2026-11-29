@@ -27,7 +27,7 @@ export function ChapterCard({
       onClick={isLocked ? undefined : onClick}
       onKeyDown={(e) => {
         if (!isLocked && (e.key === "Enter" || e.key === " ")) {
-          onClick && onClick();
+          onClick?.();
         }
       }}
       className={`w-full rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 ${

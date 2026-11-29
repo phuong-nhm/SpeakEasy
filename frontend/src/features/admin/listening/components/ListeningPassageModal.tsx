@@ -1,5 +1,6 @@
 "use client";
 
+import { QueryError } from "@/components/QueryError";
 import { useState } from "react";
 import { ChapterDto } from "@/features/admin/chapters/types/chapter";
 import {
@@ -22,6 +23,8 @@ interface ListeningPassageFormState {
 }
 
 interface ListeningPassageModalProps {
+  error?: Error | null;
+  onActionStart?: () => void;
   isOpen: boolean;
   editingPassage: ListeningPassageDto | null;
   chapters: ChapterDto[];
@@ -29,7 +32,7 @@ interface ListeningPassageModalProps {
   isSubmitting: boolean;
   isGeneratingAudio: boolean;
   onClose: () => void;
-  onSubmit: (payload: CreateUpdateListeningPassageDto) => void;
+  onSubmit: (payload: CreateUpdateListeningPassageDto) => Promise<void> | void;
   onGenerateAudio: (transcript: string) => Promise<string>;
 }
 
@@ -114,15 +117,15 @@ const validateQuestion = (question: ListeningQuestionForm) => {
 };
 
 export function ListeningPassageModal({
+  error,
+  onActionStart,
   isOpen,
   editingPassage,
   chapters,
   defaultChapterId,
   isSubmitting,
-  isGeneratingAudio,
   onClose,
   onSubmit,
-  onGenerateAudio,
 }: ListeningPassageModalProps) {
   const [prevProps, setPrevProps] = useState({
     isOpen,
@@ -213,27 +216,10 @@ export function ListeningPassageModal({
     }));
   };
 
-  const handleGenerateAudio = async () => {
-    if (!formData.transcript.trim()) {
-      setFormError("Vui lòng nhập Transcript trước khi sinh audio.");
-      return;
-    }
-
-    setFormError("");
-    try {
-      const generatedAudioUrl = await onGenerateAudio(formData.transcript);
-      setFormData((current) => ({ ...current, audioUrl: generatedAudioUrl }));
-    } catch (error) {
-      setFormError(
-        error instanceof Error
-          ? error.message
-          : "Không thể sinh audio từ transcript.",
-      );
-    }
-  };
-
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    onActionStart?.();
+    setFormError("");
 
     if (!formData.chapterId.trim()) {
       setFormError("Vui lòng chọn Chapter.");
@@ -264,22 +250,26 @@ export function ListeningPassageModal({
     }
 
     setFormError("");
-    onSubmit({
-      chapterId: formData.chapterId,
-      title: formData.title.trim(),
-      transcript: formData.transcript.trim(),
-      audioUrl: formData.audioUrl.trim() || undefined,
-      questions: formData.questions.map((question) => ({
-        questionType: question.questionType,
-        questionText: question.questionText.trim(),
-        optionA: question.optionA?.trim() || undefined,
-        optionB: question.optionB?.trim() || undefined,
-        optionC: question.optionC?.trim() || undefined,
-        optionD: question.optionD?.trim() || undefined,
-        correctOptionKey: question.correctOptionKey?.trim() || undefined,
-        orderIndex: question.orderIndex,
-      })),
-    });
+    try {
+      await onSubmit({
+        chapterId: formData.chapterId,
+        title: formData.title.trim(),
+        transcript: formData.transcript.trim(),
+        audioUrl: formData.audioUrl.trim() || undefined,
+        questions: formData.questions.map((question) => ({
+          questionType: question.questionType,
+          questionText: question.questionText.trim(),
+          optionA: question.optionA?.trim() || undefined,
+          optionB: question.optionB?.trim() || undefined,
+          optionC: question.optionC?.trim() || undefined,
+          optionD: question.optionD?.trim() || undefined,
+          correctOptionKey: question.correctOptionKey?.trim() || undefined,
+          orderIndex: question.orderIndex,
+        })),
+      });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Không thể lưu bài nghe. Vui lòng thử lại.");
+    }
   };
 
   return (
@@ -307,8 +297,9 @@ export function ListeningPassageModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
+          <QueryError error={formError ? null : error} />
           {formError ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
               {formError}
             </div>
           ) : null}
@@ -365,16 +356,6 @@ export function ListeningPassageModal({
               <label className="block text-sm font-medium text-slate-700">
                 Transcript
               </label>
-              {/* <button
-                type="button"
-                onClick={handleGenerateAudio}
-                disabled={isGeneratingAudio || !formData.transcript.trim()}
-                className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isGeneratingAudio
-                  ? "Đang sinh audio..."
-                  : "Sinh Audio từ Transcript"}
-              </button> */}
             </div>
             <textarea
               rows={7}

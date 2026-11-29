@@ -1,14 +1,18 @@
 "use client";
 
-import { useWritingTopic } from "@/features/admin/writing-topics/hooks/useWritingTopic";
-import { WritingTopicHeader } from "@/features/admin/writing-topics/components/WritingTopicHeader";
+import { QueryError } from "@/components/QueryError";
 import { WritingTopicFilter } from "@/features/admin/writing-topics/components/WritingTopicFilter";
-import { WritingTopicTable } from "@/features/admin/writing-topics/components/WritingTopicTable";
+import { WritingTopicHeader } from "@/features/admin/writing-topics/components/WritingTopicHeader";
 import { WritingTopicModal } from "@/features/admin/writing-topics/components/WritingTopicModal";
+import { WritingTopicTable } from "@/features/admin/writing-topics/components/WritingTopicTable";
+import { useWritingTopic } from "@/features/admin/writing-topics/hooks/useWritingTopic";
 import { CreateUpdateWritingTopicDto } from "@/features/admin/writing-topics/types/writing-topic";
 
 export default function WritingTopicAdminPage() {
   const {
+    resetMutationErrors,
+    queryError,
+    isSubmitting,
     levels,
     selectedLevelId,
     setSelectedLevelId,
@@ -39,6 +43,7 @@ export default function WritingTopicAdminPage() {
 
   return (
     <div className="p-6 space-y-6">
+      <QueryError error={queryError} />
       <WritingTopicHeader
         onOpenAddModal={openAddModal}
         isAddDisabled={!selectedChapterId}
@@ -102,6 +107,9 @@ export default function WritingTopicAdminPage() {
       </div>
 
       <WritingTopicModal
+        onActionStart={resetMutationErrors}
+        isSubmitting={isSubmitting}
+        error={queryError}
         isOpen={isModalOpen}
         editingTopic={editingTopic}
         selectedChapterId={selectedChapterId}

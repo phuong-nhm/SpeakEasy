@@ -1,8 +1,8 @@
-import { apiClient } from "@/lib/apiClient";
 import {
-  LevelDto,
   CreateUpdateLevelDto,
+  LevelDto,
 } from "@/features/admin/levels/types/level";
+import { apiClient } from "@/lib/apiClient";
 
 interface PagedResultDto<T> {
   items?: T[];
@@ -24,10 +24,10 @@ const normalizeListResult = <T>(
 };
 
 export const levelService = {
-  getList: async (): Promise<LevelDto[]> => {
+  getList: async (signal?: AbortSignal): Promise<LevelDto[]> => {
     // CrudAppService mặc định phân trang, truyền maxResultCount lớn để lấy hết
     const result = await apiClient<PagedResultDto<LevelDto> | LevelDto[]>(
-      "/api/app/level?maxResultCount=1000",
+      "/api/app/level?maxResultCount=1000", { signal },
     );
     return normalizeListResult(result);
   },

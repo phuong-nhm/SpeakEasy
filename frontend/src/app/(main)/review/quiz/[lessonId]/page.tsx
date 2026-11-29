@@ -2,7 +2,7 @@
 import QuizReviewClient from "@/components/QuizReviewClient";
 
 interface Props {
-  params: Promise<{ lessonId: string }>;
+  params: Promise<{ lessonId: string; }>;
 }
 
 export default async function QuizPage({ params }: Props) {
@@ -19,7 +19,7 @@ export default async function QuizPage({ params }: Props) {
             Quiz Review
           </h1>
         </div>
-        <QuizReviewClient lessonId={lessonId} />
+        <QuizReviewClient key={lessonId} lessonId={lessonId} />
       </div>
     </div>
   );

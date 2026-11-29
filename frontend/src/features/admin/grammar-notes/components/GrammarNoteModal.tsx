@@ -1,5 +1,6 @@
 "use client";
 
+import { QueryError } from "@/components/QueryError";
 import {
   GrammarFormType,
   GrammarNoteDto,
@@ -9,6 +10,7 @@ import { LessonDto } from "@/features/admin/lessons/types/lesson";
 
 interface GrammarNoteModalProps {
   isOpen: boolean;
+  error?: Error | null;
   editingNote: GrammarNoteDto | null;
   lessons: LessonDto[];
   lessonId: string;
@@ -32,6 +34,7 @@ interface GrammarNoteModalProps {
 
 export function GrammarNoteModal({
   isOpen,
+  error,
   editingNote,
   lessons,
   lessonId,
@@ -58,6 +61,7 @@ export function GrammarNoteModal({
         </h2>
 
         <form onSubmit={onSubmit} className="space-y-5">
+          <QueryError error={error} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">

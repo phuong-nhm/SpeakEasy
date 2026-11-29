@@ -1,24 +1,24 @@
 import { apiClient, resolveMediaUrl } from "@/lib/apiClient";
+import { UserProgressDto } from "../../dashboard/types/roadmap";
 import {
+  CheckMatchingAnswerRequest,
   CheckSentenceAnswerRequest,
   GrammarNoteDto,
   LessonContentDto,
   ListeningPassageClientDto,
+  MatchingGameDto,
   SentenceExerciseDto,
   SubmitListeningEssayRequest,
   SubmitListeningEssayResponse,
   SubmitListeningMultipleChoiceRequest,
   SubmitListeningMultipleChoiceResponse,
-  VocabularyDto,
-  VocabularyQuizDto,
   SubmitWritingRequest,
   UserWritingDto,
+  VocabularyDto,
+  VocabularyQuizDto,
   WritingTopicDto,
   WritingTopicType,
-  CheckMatchingAnswerRequest,
-  MatchingGameDto,
 } from "../types/lesson";
-import { UserProgressDto } from "../../dashboard/types/roadmap";
 const normalizeVocabulary = (vocab: VocabularyDto): VocabularyDto => ({
   ...vocab,
   imageUrl: resolveMediaUrl(vocab.imageUrl),
@@ -56,10 +56,10 @@ const normalizePassage = (
 });
 export const lessonService = {
   // ===== LESSON CONTENT (gộp Lesson + Vocabularies + Sentences) =====
-  getLessonContent: async (lessonId: string): Promise<LessonContentDto> => {
+  getLessonContent: async (lessonId: string, signal?: AbortSignal): Promise<LessonContentDto> => {
     const data = await apiClient<LessonContentDto>(
       `/api/app/lesson/lesson-content/${lessonId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return normalizeLessonContent(data);
   },
@@ -74,20 +74,20 @@ export const lessonService = {
   // },
 
   // ===== VOCABULARY =====
-  getVocabularyByLesson: async (lessonId: string): Promise<VocabularyDto[]> => {
+  getVocabularyByLesson: async (lessonId: string, signal?: AbortSignal): Promise<VocabularyDto[]> => {
     const data = await apiClient<VocabularyDto[]>(
       `/api/app/vocabulary/by-lesson/${lessonId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return data.map(normalizeVocabulary);
   },
 
   getVocabularyQuizBatch: async (
-    lessonId: string,
+    lessonId: string, signal?: AbortSignal
   ): Promise<VocabularyQuizDto[]> => {
     const data = await apiClient<VocabularyQuizDto[]>(
       `/api/app/vocabulary/quiz-batch/${lessonId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return data.map(normalizeVocabularyQuiz);
   },
@@ -103,31 +103,31 @@ export const lessonService = {
   },
 
   getDialogueByChapter: async (
-    chapterId: string,
+    chapterId: string, signal?: AbortSignal
   ): Promise<SentenceExerciseDto[]> => {
     const data = await apiClient<SentenceExerciseDto[]>(
       `/api/app/sentence-exercise/for-dialogue/${chapterId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return data.map(normalizeSentenceExercise);
   },
 
   getCheckpointExercises: async (
-    chapterId: string,
+    chapterId: string, signal?: AbortSignal
   ): Promise<SentenceExerciseDto[]> => {
     const data = await apiClient<SentenceExerciseDto[]>(
       `/api/app/sentence-exercise/for-checkpoint/${chapterId}?count=20`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return data.map(normalizeSentenceExercise);
   },
   // ===== LISTENING PASSAGE =====
   getPassageByChapter: async (
-    chapterId: string,
+    chapterId: string, signal?: AbortSignal
   ): Promise<ListeningPassageClientDto> => {
     const data = await apiClient<ListeningPassageClientDto>(
       `/api/app/listening-passage/for-learner/${chapterId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
     return normalizePassage(data);
   },
@@ -152,15 +152,15 @@ export const lessonService = {
 
   // ===== GRAMMAR NOTE =====
   getGrammarNoteByLesson: async (
-    lessonId: string,
+    lessonId: string, signal?: AbortSignal
   ): Promise<GrammarNoteDto | null> => {
     try {
-      return await apiClient<GrammarNoteDto>(
+      return (await apiClient<GrammarNoteDto>(
         `/api/app/grammar-note/by-lesson/${encodeURIComponent(lessonId)}`,
-        { method: "GET" },
-      );
+        { signal, method: "GET" },
+      )) ?? null;
     } catch (error) {
-      const apiError = error as Error & { status?: number };
+      const apiError = error as Error & { status?: number; };
       if (apiError.status === 204 || apiError.status === 404) {
         return null;
       }
@@ -170,11 +170,11 @@ export const lessonService = {
   // ===== WRITING TOPIC =====
   getAvailableWritingTopic: async (
     chapterId: string,
-    topicType: WritingTopicType,
+    topicType: WritingTopicType, signal?: AbortSignal
   ): Promise<WritingTopicDto> => {
     return apiClient<WritingTopicDto>(
       `/api/app/writing-topic/available-topic/${chapterId}?topicType=${topicType}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
   },
 
@@ -193,21 +193,27 @@ export const lessonService = {
     );
   },
   getProgressByChapter: async (
-    chapterId: string,
-  ): Promise<UserProgressDto[]> => {
-    return apiClient<UserProgressDto[]>(
+    chapterId: string, signal?: AbortSignal
+  ): Promise<number> => {
+    return apiClient<number>(
       `/api/app/user-progress/progress-by-chapter/${chapterId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
+  },
+  getMyProgress: async (signal?: AbortSignal): Promise<UserProgressDto[]> => {
+    return apiClient<UserProgressDto[]>("/api/app/user-progress/my-progress", {
+      signal,
+      method: "GET",
+    });
   },
 
   // ===== MATCHING GAME (Passive Recall) =====
   getMatchingGameForSummary: async (
-    currentLessonId: string,
+    currentLessonId: string, signal?: AbortSignal
   ): Promise<MatchingGameDto> => {
     return apiClient<MatchingGameDto>(
       `/api/app/matching-game/game-for-summary/${currentLessonId}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
   },
 
@@ -221,21 +227,22 @@ export const lessonService = {
   },
   getMatchingGameForChapter: async (
     chapterId: string,
-    count?: number,
+    count?: number, signal?: AbortSignal
   ): Promise<MatchingGameDto> => {
     const query = count ? `?count=${count}` : "";
     return apiClient<MatchingGameDto>(
       `/api/app/matching-game/game-for-chapter/${chapterId}${query}`,
-      { method: "GET" },
+      { signal, method: "GET" },
     );
   },
-  getPartProgress: async (lessonId: string) => {
+  getPartProgress: async (lessonId: string, signal?: AbortSignal) => {
     return apiClient<{
       lessonId: string;
       isVocabularyCompleted: boolean;
       isGrammarCompleted: boolean;
       isComprehensiveCompleted: boolean;
     }>(`/api/app/user-lesson-part-progress/by-lesson/${lessonId}`, {
+      signal,
       method: "GET",
     });
   },

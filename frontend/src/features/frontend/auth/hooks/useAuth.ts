@@ -1,19 +1,20 @@
 // src/features/frontend/auth/hooks/useAuth.ts
 "use client";
 
-import { useCallback, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
 
-import { FormError } from "@/features/frontend/auth/types/auth";
-import { authService } from "@/features/frontend/auth/services/authService";
 import { useAuthContext } from "@/features/frontend/auth/contexts/AuthContext";
+import { authService } from "@/features/frontend/auth/services/authService";
+import { FormError } from "@/features/frontend/auth/types/auth";
 
 const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 export function useAuth() {
   const router = useRouter();
   const {
-    persistAuthSession,
+    establishSession,
     logout: contextLogout,
     ...authContext
   } = useAuthContext();
@@ -23,7 +24,11 @@ export function useAuth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const { mutateAsync: login, isPending: loggingIn } = useMutation({
+    mutationFn: async ({ email, password }: { email: string; password: string; }) => { await authService.login(email, password); await establishSession(); },
+  });
+  const { mutateAsync: register, isPending: registering } = useMutation({ mutationFn: authService.register });
+  const isLoading = loggingIn || registering;
   const [errors, setErrors] = useState<FormError>({});
 
   const validateLoginForm = useCallback((): boolean => {
@@ -71,12 +76,10 @@ export function useAuth() {
       e.preventDefault();
       if (!validateLoginForm()) return;
 
-      setIsLoading(true);
       setErrors({});
 
       try {
-        const response = await authService.login(email, password);
-        persistAuthSession(response);
+        await login({ email, password });
         clearForm();
         router.push("/dashboard");
       } catch (error) {
@@ -85,11 +88,9 @@ export function useAuth() {
             ? error.message
             : "Đã xảy ra lỗi không xác định";
         setErrors({ general: message });
-      } finally {
-        setIsLoading(false);
       }
     },
-    [clearForm, email, password, persistAuthSession, router, validateLoginForm],
+    [clearForm, email, password, router, validateLoginForm, login],
   );
 
   const handleRegister = useCallback(
@@ -97,13 +98,11 @@ export function useAuth() {
       e.preventDefault();
       if (!validateRegisterForm()) return;
 
-      setIsLoading(true);
       setErrors({});
 
       try {
-        await authService.register({ surname, name, email, password });
-        const response = await authService.login(email, password);
-        persistAuthSession(response);
+        await register({ surname, name, email, password });
+        await login({ email, password });
         clearForm();
         router.push("/dashboard");
       } catch (error) {
@@ -112,8 +111,6 @@ export function useAuth() {
             ? error.message
             : "Đã xảy ra lỗi không xác định";
         setErrors({ general: message });
-      } finally {
-        setIsLoading(false);
       }
     },
     [
@@ -121,10 +118,9 @@ export function useAuth() {
       email,
       name,
       password,
-      persistAuthSession,
       router,
       surname,
-      validateRegisterForm,
+      validateRegisterForm, login, register,
     ],
   );
 
