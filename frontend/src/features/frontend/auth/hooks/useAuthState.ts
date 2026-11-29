@@ -1,123 +1,70 @@
-// src/features/frontend/auth/hooks/useAuthState.ts
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
-import { decodeJwtRoles, getToken } from "@/lib/apiClient";
-import { User } from "@/features/frontend/auth/types/auth";
-import { authService } from "@/features/frontend/auth/services/authService";
-
-const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
+import profileAccountService from "@/features/frontend/profile/services/profileAccountService";
+import { AUTH_STATE_CHANGED_EVENT, clearToken, decodeJwtRoles, getToken } from "@/lib/apiClient";
+import { queryKeys } from "@/lib/queryKeys";
+import { clearSessionCache } from "@/lib/queryPolicy";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { mapProfileToUser } from "../services/authService";
 
 export function useAuthState() {
-  const [authState, setAuthState] = useState<{
-    currentUser: User | null;
-    accessToken: string | null;
-    roles: string[];
-    isInitialized: boolean;
-  }>({
-    currentUser: null,
-    accessToken: null,
-    roles: [],
-    isInitialized: false,
-  });
+  const client = useQueryClient();
+  const [session, setSession] = useState({ token: null as string | null, id: "anonymous", initialized: false });
+  const sessionRef = useRef(session);
 
-  const notifyAuthChanged = useCallback(() => {
-    if (typeof window === "undefined") return;
-    window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
-  }, []);
-
-  const persistAuthSession = useCallback((user: User) => {
+  const syncSession = useCallback(() => {
     const token = getToken();
-    setAuthState({
-      currentUser: user,
-      accessToken: token,
-      roles: token ? decodeJwtRoles(token) : [],
-      isInitialized: true,
-    });
-  }, []);
-
-  const syncAuthState = useCallback(async () => {
-    const token = getToken();
-
-    if (!token) {
-      setAuthState({
-        currentUser: null,
-        accessToken: null,
-        roles: [],
-        isInitialized: true,
-      });
-      return;
+    if (!sessionRef.current.initialized || sessionRef.current.token !== token) {
+      const next = { token, id: crypto.randomUUID(), initialized: true };
+      sessionRef.current = next;
+      clearSessionCache(client);
+      setSession(next);
     }
-
-    try {
-      const user = await authService.getCurrentUser();
-      setAuthState({
-        currentUser: user,
-        accessToken: token,
-        roles: decodeJwtRoles(token),
-        isInitialized: true,
-      });
-    } catch {
-      setAuthState({
-        currentUser: null,
-        accessToken: getToken(),
-        roles: [],
-        isInitialized: true,
-      });
-    }
-  }, []);
+    return sessionRef.current;
+  }, [client]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const initializeAuth = async () => {
-      if (!isMounted) return;
-      await syncAuthState();
-    };
-
-    const handleAuthStateChanged = () => {
-      void initializeAuth();
-    };
-
-    void initializeAuth();
-
-    if (typeof window !== "undefined") {
-      window.addEventListener(AUTH_STATE_CHANGED_EVENT, handleAuthStateChanged);
-    }
-
+    syncSession();
+    window.addEventListener(AUTH_STATE_CHANGED_EVENT, syncSession);
+    window.addEventListener("storage", syncSession);
     return () => {
-      isMounted = false;
-      if (typeof window !== "undefined") {
-        window.removeEventListener(
-          AUTH_STATE_CHANGED_EVENT,
-          handleAuthStateChanged,
-        );
-      }
+      window.removeEventListener(AUTH_STATE_CHANGED_EVENT, syncSession);
+      window.removeEventListener("storage", syncSession);
     };
-  }, [syncAuthState]);
+  }, [syncSession]);
 
-  const logout = useCallback(() => {
-    authService.logout();
-    setAuthState({
-      currentUser: null,
-      accessToken: null,
-      roles: [],
-      isInitialized: true,
+  const profile = useQuery({
+    queryKey: queryKeys.scoped(session.id, queryKeys.profile),
+    queryFn: ({ signal }) => profileAccountService.getMyProfile(signal),
+    enabled: !!session.token,
+  });
+
+  const establishSession = useCallback(async () => {
+    const next = syncSession();
+    if (!next.token) throw new Error("No active session.");
+    const data = await client.fetchQuery({
+      queryKey: queryKeys.scoped(next.id, queryKeys.profile),
+      queryFn: ({ signal }) => profileAccountService.getMyProfile(signal),
     });
-    notifyAuthChanged();
-  }, [notifyAuthChanged]);
+    if (getToken() !== next.token) throw new Error("Session changed.");
+    return mapProfileToUser(data);
+  }, [client, syncSession]);
+
+  const logout = useCallback(() => { clearToken(); syncSession(); }, [syncSession]);
+  const roles = session.token ? decodeJwtRoles(session.token) : [];
+  const currentUser = session.token && profile.data ? mapProfileToUser(profile.data) : null;
 
   return {
-    currentUser: authState.currentUser,
-    accessToken: authState.accessToken,
-    roles: authState.roles,
-    isInitialized: authState.isInitialized,
-    isAuthenticated: Boolean(authState.currentUser && authState.accessToken),
-    isAdmin: authState.roles.includes("admin"),
-    isManager: authState.roles.includes("Manager"),
-    persistAuthSession,
-    notifyAuthChanged,
+    currentUser,
+    accessToken: session.token,
+    sessionId: session.id,
+    roles,
+    isInitialized: session.initialized && (!session.token || !profile.isPending),
+    isAuthenticated: Boolean(currentUser && session.token),
+    isAdmin: roles.includes("admin"),
+    isManager: roles.includes("Manager"),
+    establishSession,
     logout,
   };
 }

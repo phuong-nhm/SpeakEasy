@@ -8,6 +8,7 @@ using EnglishLearningApp.Entities.Content;
 using EnglishLearningApp.Entities.Progress;
 using EnglishLearningApp.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Users;
 
@@ -98,32 +99,56 @@ namespace EnglishLearningApp.AppServices.Progresses
 
         public async Task CompleteReviewAsync(CompleteReviewDto input)
         {
+            ArgumentNullException.ThrowIfNull(input.ExpectedNextReviewTime);
             var userId = _currentUser.GetId();
             var queryable = await _reviewRepo.GetQueryableAsync();
             var query = queryable.Where(x => x.UserId == userId && x.LessonId == input.LessonId);
 
             var review = await AsyncExecuter.FirstAsync(query);
 
+            // The same scheduled review can be consumed only once. A replay
+            // after a lost response succeeds without advancing the next review.
+            var expectedTime = input.ExpectedNextReviewTime.Value;
+            if (review.NextReviewTime != expectedTime || review.IsCompletedAllStages)
+            {
+                return;
+            }
+
+            var nextStage = review.CurrentIntervalStage;
+            var nextReviewTime = review.NextReviewTime;
+            var completedAllStages = false;
+            var now = DateTime.Now;
+
             if (input.IsCorrect)
             {
-                var nextStage = review.CurrentIntervalStage + 1;
-                if (nextStage >= IntervalStages.Length)
+                if (nextStage + 1 >= IntervalStages.Length)
                 {
-                    review.IsCompletedAllStages = true;
+                    completedAllStages = true;
                 }
                 else
                 {
-                    review.CurrentIntervalStage = nextStage;
-                    review.NextReviewTime = DateTime.Now.Add(IntervalStages[nextStage]);
+                    nextStage++;
+                    nextReviewTime = now.Add(IntervalStages[nextStage]);
                 }
             }
             else
             {
-                review.CurrentIntervalStage = 0;
-                review.NextReviewTime = DateTime.Now.Add(IntervalStages[0]);
+                nextStage = 0;
+                nextReviewTime = now.Add(IntervalStages[0]);
             }
 
-            await _reviewRepo.UpdateAsync(review);
+            // Compare and update in one SQL statement: two concurrent requests
+            // may both read the old schedule, but only one can change it.
+            await query
+                .Where(x => x.Id == review.Id
+                            && x.NextReviewTime == expectedTime
+                            && !x.IsCompletedAllStages)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.CurrentIntervalStage, nextStage)
+                    .SetProperty(x => x.NextReviewTime, nextReviewTime)
+                    .SetProperty(x => x.IsCompletedAllStages, completedAllStages)
+                    .SetProperty(x => x.LastModificationTime, (DateTime?)now)
+                    .SetProperty(x => x.LastModifierId, (Guid?)userId));
         }
     }
 }

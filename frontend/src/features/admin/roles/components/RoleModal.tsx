@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import {
-  IdentityRoleDto,
   CreateIdentityRoleDto,
+  IdentityRoleDto,
   UpdateIdentityRoleDto,
 } from "@/features/admin/roles/types/roles";
+import { useState } from "react";
 
 interface RoleModalProps {
+  isSaving?: boolean;
+  error?: string | null;
   isOpen: boolean;
   editingRole: IdentityRoleDto | null;
   onClose: () => void;
@@ -121,6 +123,8 @@ function RoleModalForm({
 }
 
 export function RoleModal({
+  isSaving,
+  error,
   isOpen,
   editingRole,
   onClose,
@@ -145,12 +149,15 @@ export function RoleModal({
         </div>
 
         {/* Form Body */}
-        <RoleModalForm
-          key={editingRole?.id || "new-role"}
-          editingRole={editingRole}
-          onClose={onClose}
-          onSave={onSave}
-        />
+        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        <fieldset disabled={isSaving}>
+          <RoleModalForm
+            key={editingRole?.id || "new-role"}
+            editingRole={editingRole}
+            onClose={onClose}
+            onSave={onSave}
+          />
+        </fieldset>
       </div>
     </div>
   );

@@ -1,12 +1,25 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { LevelDto } from "@/features/admin/levels/types/level";
 import { levelService } from "@/features/admin/levels/services/levelService";
+import { LevelDto } from "@/features/admin/levels/types/level";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { queryKeys } from "@/lib/queryKeys";
+import { useState } from "react";
 
 export function useAdminLevels() {
-  const [levels, setLevels] = useState<LevelDto[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const { mutateAsync: mutateCreate, error: mutateCreateError, reset: resetCreate } = useServerMutation(
+    (args: Parameters<typeof levelService.create>) => levelService.create(...args),
+    ["levels", "chapters", "lessons"],
+  );
+  const { mutateAsync: mutateUpdate, error: mutateUpdateError, reset: resetUpdate } = useServerMutation(
+    (args: Parameters<typeof levelService.update>) => levelService.update(...args),
+    ["levels", "chapters", "lessons"],
+  );
+  const { mutateAsync: mutateDelete, error: mutateDeleteError, reset: resetDelete } = useServerMutation(
+    (args: Parameters<typeof levelService.delete>) => levelService.delete(...args),
+    ["levels", "chapters", "lessons"],
+  );
+
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingLevel, setEditingLevel] = useState<LevelDto | null>(null);
@@ -14,113 +27,92 @@ export function useAdminLevels() {
   const [description, setDescription] = useState<string>("");
   const [error, setError] = useState<string>("");
 
-  useEffect(() => {
-    let isMounted = true;
+  const levelsQuery = useServerQuery(queryKeys.levels(), signal => levelService.getList(signal));
+  const levels = levelsQuery.data ?? [];
+  const isLoading = levelsQuery.isLoading;
+  const queryError = mutateCreateError ?? mutateUpdateError ?? mutateDeleteError ?? levelsQuery.error;
+  const resetMutationErrors = () => { resetCreate(); resetUpdate(); resetDelete(); setError(""); };
 
-    const fetchLevels = async () => {
-      try {
-        setIsLoading(true);
-        const data = await levelService.getList();
-        if (isMounted) setLevels(data);
-      } catch (err) {
-        console.error("Lỗi fetch danh sách Level:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    fetchLevels();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const resetForm = useCallback(() => {
+  const resetForm = () => {
     setName("");
     setDescription("");
     setError("");
-  }, []);
+  };
 
-  const openCreateModal = useCallback(() => {
+  const openCreateModal = () => {
+    resetMutationErrors();
     setEditingLevel(null);
     resetForm();
     setIsModalOpen(true);
-  }, [resetForm]);
+  };
 
-  const openEditModal = useCallback((level: LevelDto) => {
+  const openEditModal = (level: LevelDto) => {
+    resetMutationErrors();
     setEditingLevel(level);
     setName(level.name);
     setDescription(level.description);
     setError("");
     setIsModalOpen(true);
-  }, []);
+  };
 
-  const closeModal = useCallback(() => {
+  const closeModal = () => {
     setIsModalOpen(false);
     setEditingLevel(null);
     resetForm();
-  }, [resetForm]);
+  };
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      const trimmedName = name.trim();
-      const trimmedDescription = description.trim();
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMutationErrors();
+    const trimmedName = name.trim();
+    const trimmedDescription = description.trim();
 
-      if (!trimmedName) {
-        setError("Tên Level không được để trống!");
-        return;
+    if (!trimmedName) {
+      setError("Tên Level không được để trống!");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      if (editingLevel) {
+        await mutateUpdate([editingLevel.id, {
+          name: trimmedName,
+          description: trimmedDescription,
+        }]);
+      } else {
+        await mutateCreate([{
+          name: trimmedName,
+          description: trimmedDescription,
+        }]);
       }
-
-      setIsSubmitting(true);
-      setError("");
-
-      try {
-        if (editingLevel) {
-          const updated = await levelService.update(editingLevel.id, {
-            name: trimmedName,
-            description: trimmedDescription,
-          });
-          setLevels((prevLevels) =>
-            prevLevels.map((level) =>
-              level.id === editingLevel.id ? updated : level,
-            ),
-          );
-        } else {
-          const created = await levelService.create({
-            name: trimmedName,
-            description: trimmedDescription,
-          });
-          setLevels((prevLevels) => [created, ...prevLevels]);
-        }
-        closeModal();
-      } catch (err) {
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError("Có lỗi xảy ra!");
-        }
-      } finally {
-        setIsSubmitting(false);
+      closeModal();
+    } catch (err) {
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("Có lỗi xảy ra!");
       }
-    },
-    [name, description, editingLevel, closeModal],
-  );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-  const handleDelete = useCallback(async (id: string) => {
+  const handleDelete = async (id: string) => {
+    resetMutationErrors();
     if (!confirm("Bạn có chắc chắn muốn xóa Level này?")) return;
 
     try {
-      await levelService.delete(id);
-      setLevels((prevLevels) => prevLevels.filter((level) => level.id !== id));
-    } catch (err) {
-      alert("Xóa thất bại!");
+      await mutateDelete([id]);
+    } catch (error) {
+      console.error("Failed to delete level:", error);
     }
-  }, []);
+  };
 
   return {
     levels,
+    queryError,
     isLoading,
     isSubmitting,
     isModalOpen,

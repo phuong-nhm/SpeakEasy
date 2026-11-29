@@ -1,9 +1,10 @@
 "use client";
 
+import { shouldRetryQuery } from "@/lib/queryPolicy";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React, { useState } from "react";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children }: { children: React.ReactNode; }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -15,7 +16,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
             // Data coi như "cũ" sau 1 phút thì mới tự fetch lại khi có
             // component mount mới dùng cùng queryKey.
             staleTime: 60 * 1000,
+            retry: shouldRetryQuery,
           },
+          mutations: { retry: false },
         },
       }),
   );

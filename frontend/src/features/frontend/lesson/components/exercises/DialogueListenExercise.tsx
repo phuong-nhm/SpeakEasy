@@ -83,12 +83,11 @@ function DialogueQuestionCard({
   onQuestionResult,
   onAdvance,
 }: DialogueQuestionCardProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const advanceTimerRef = useRef<number | null>(null);
 
   const [selectedSentence, setSelectedSentence] = useState<string>("");
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "correct" | "incorrect";
     message: string;
@@ -98,24 +97,10 @@ function DialogueQuestionCard({
   useEffect(() => {
     return () => {
       if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
-      audioRef.current?.pause();
     };
   }, []);
 
   const wordBank = question.shuffledWords ?? [];
-
-  const playAudio = () => {
-    if (!question.audioUrl) return;
-
-    if (!audioRef.current) {
-      audioRef.current = new Audio(question.audioUrl);
-    } else {
-      audioRef.current.src = question.audioUrl;
-    }
-
-    audioRef.current.currentTime = 0;
-    void audioRef.current.play();
-  };
 
   const finishQuestion = (isCorrect: boolean) => {
     onQuestionResult(isCorrect);

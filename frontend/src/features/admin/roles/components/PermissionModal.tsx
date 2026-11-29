@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import {
-  IdentityRoleDto,
   GetPermissionListResultDto,
+  IdentityRoleDto,
   UpdatePermissionsDto,
 } from "@/features/admin/roles/types/roles";
+import { useState } from "react";
 
 interface PermissionModalProps {
+  isSaving?: boolean;
+  error?: string | null;
   isOpen: boolean;
   role: IdentityRoleDto | null;
   permissionData: GetPermissionListResultDto | null;
@@ -173,19 +175,17 @@ function PermissionModalForm({
                 key={group.name}
                 type="button"
                 onClick={() => setActiveTab(group.name)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between ${
-                  isActive
+                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between ${isActive
                     ? "bg-indigo-50 text-indigo-700 border border-indigo-100"
                     : "text-slate-600 hover:bg-slate-50"
-                }`}
+                  }`}
               >
                 <span className="truncate">{group.displayName}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                    grantedCount > 0
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${grantedCount > 0
                       ? "bg-indigo-100 text-indigo-700"
                       : "bg-slate-100 text-slate-400"
-                  }`}
+                    }`}
                 >
                   {grantedCount}/{group.permissions.length}
                 </span>
@@ -223,9 +223,8 @@ function PermissionModalForm({
                   return (
                     <div
                       key={p.name}
-                      className={`flex items-center gap-2 py-1.5 rounded transition-colors ${
-                        isChild ? "ml-6" : "font-medium text-slate-800"
-                      }`}
+                      className={`flex items-center gap-2 py-1.5 rounded transition-colors ${isChild ? "ml-6" : "font-medium text-slate-800"
+                        }`}
                     >
                       <input
                         type="checkbox"
@@ -238,11 +237,10 @@ function PermissionModalForm({
                       />
                       <label
                         htmlFor={`perm-${p.name}`}
-                        className={`text-xs cursor-pointer select-none ${
-                          isChild
+                        className={`text-xs cursor-pointer select-none ${isChild
                             ? "text-slate-600"
                             : "text-slate-800 font-semibold"
-                        }`}
+                          }`}
                       >
                         {p.displayName}
                       </label>
@@ -276,6 +274,8 @@ function PermissionModalForm({
 }
 
 export function PermissionModal({
+  isSaving,
+  error,
   isOpen,
   role,
   permissionData,
@@ -301,13 +301,16 @@ export function PermissionModal({
         </div>
 
         {/* Modal Form */}
-        <PermissionModalForm
-          key={role.id}
-          role={role}
-          permissionData={permissionData}
-          onClose={onClose}
-          onSave={onSave}
-        />
+        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        <fieldset disabled={isSaving}>
+          <PermissionModalForm
+            key={role.id}
+            role={role}
+            permissionData={permissionData}
+            onClose={onClose}
+            onSave={onSave}
+          />
+        </fieldset>
       </div>
     </div>
   );

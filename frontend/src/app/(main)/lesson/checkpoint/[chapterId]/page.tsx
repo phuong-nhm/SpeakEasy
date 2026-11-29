@@ -1,21 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AnswerQuestionExercise } from "@/features/frontend/lesson/components/exercises/AnswerQuestionExercise";
+import { DialogueListenExercise } from "@/features/frontend/lesson/components/exercises/DialogueListenExercise";
+import { FillInBlankExercise } from "@/features/frontend/lesson/components/exercises/FillInBlankExercise";
+import { TranslateExercise } from "@/features/frontend/lesson/components/exercises/TranslateExercise";
+import { WordOrderExercise } from "@/features/frontend/lesson/components/exercises/WordOrderExercise";
+import { checkSentenceAnswerLocal } from "@/features/frontend/lesson/services/checkSentenceAnswer";
 import { lessonService } from "@/features/frontend/lesson/services/lessonService";
 import {
   CheckSentenceAnswerRequest,
   ExerciseType,
   SentenceExerciseDto,
 } from "@/features/frontend/lesson/types/lesson";
-import { AnswerQuestionExercise } from "@/features/frontend/lesson/components/exercises/AnswerQuestionExercise";
-import { DialogueListenExercise } from "@/features/frontend/lesson/components/exercises/DialogueListenExercise";
-import { FillInBlankExercise } from "@/features/frontend/lesson/components/exercises/FillInBlankExercise";
-import { TranslateExercise } from "@/features/frontend/lesson/components/exercises/TranslateExercise";
-import { WordOrderExercise } from "@/features/frontend/lesson/components/exercises/WordOrderExercise";
-import { useSafeAsyncEffect } from "@/hooks/useSafeAsyncEffect";
-import { checkSentenceAnswerLocal } from "@/features/frontend/lesson/services/checkSentenceAnswer";
+import { useAttemptQuery, useServerMutation } from "@/hooks/useServerQuery";
 const PASS_PERCENT = 80;
 const DEFAULT_HEARTS = 3;
 
@@ -72,18 +72,30 @@ const normalizeCheckpointList = (items: SentenceExerciseDto[]) => {
 };
 
 export default function CheckpointChapterPage() {
+  const params = useParams<{ chapterId: string; }>();
+  return <CheckpointAttempt key={params.chapterId} chapterId={params.chapterId} />;
+}
+
+function CheckpointAttempt({ chapterId }: { chapterId: string; }) {
   const router = useRouter();
-  const params = useParams<{ chapterId: string }>();
-  const chapterId = params?.chapterId ?? "unknown";
-
-  const [questions, setQuestions] = useState<SentenceExerciseDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
+  const questionsQuery = useAttemptQuery(["checkpoint", { chapterId, count: 20 }], signal => lessonService.getCheckpointExercises(chapterId, signal), !!chapterId);
+  const questions = useMemo(() => normalizeCheckpointList(questionsQuery.data ?? []), [questionsQuery.data]);
+  const isLoading = questionsQuery.isLoading;
+  const loadError = questionsQuery.error?.message;
+  const autoUnlockStarted = useRef(false);
+  const unlock = useServerMutation(async () => {
+    const response = await fetch(`/api/app/chapter/${encodeURIComponent(chapterId)}/unlock-checkpoint`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+    });
+    if (!response.ok) throw Object.assign(new Error("Mở khóa checkpoint chưa thành công. Hãy thử lại."), { status: response.status });
+    return response.json();
+  }, ["user-progress"]);
+  const isUnlocking = unlock.isPending;
+  const unlockError = unlock.error?.message;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
   const [selectedText, setSelectedText] = useState("");
-  const [isChecking, setIsChecking] = useState(false);
+  const isChecking = false;
   const [isChecked, setIsChecked] = useState(false);
   const [resultType, setResultType] = useState<CheckResult>(null);
 
@@ -91,9 +103,6 @@ export default function CheckpointChapterPage() {
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
 
-  const [isUnlocking, setIsUnlocking] = useState(false);
-  const [hasUnlocked, setHasUnlocked] = useState(false);
-  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   const resetAnswerState = () => {
     setSelectedWords([]);
@@ -102,37 +111,10 @@ export default function CheckpointChapterPage() {
     setResultType(null);
   };
 
-  const loadCheckpoint = useCallback(
-    async (isMounted: () => boolean = () => true) => {
-      setIsLoading(true);
-      setLoadError(null);
-      setUnlockError(null);
-
-      try {
-        const rawQuestions =
-          await lessonService.getCheckpointExercises(chapterId);
-        if (!isMounted()) return;
-        const normalizedQuestions = normalizeCheckpointList(rawQuestions);
-
-        setQuestions(normalizedQuestions);
-        setCurrentIndex(0);
-        resetAnswerState();
-        setHearts(DEFAULT_HEARTS);
-        setCorrectCount(0);
-        setAnsweredCount(0);
-        setHasUnlocked(false);
-      } catch {
-        if (isMounted()) setLoadError("Không thể tải bộ câu hỏi checkpoint.");
-      } finally {
-        if (isMounted()) setIsLoading(false);
-      }
-    },
-    [chapterId],
-  );
-  useSafeAsyncEffect(
-    (isMounted) => loadCheckpoint(isMounted),
-    [loadCheckpoint],
-  );
+  const loadCheckpoint = () => {
+    questionsQuery.resetAttempt(); autoUnlockStarted.current = false; unlock.reset();
+    setCurrentIndex(0); resetAnswerState(); setHearts(DEFAULT_HEARTS); setCorrectCount(0); setAnsweredCount(0);
+  };
 
   const totalQuestions = questions.length;
   const currentQuestion = questions[currentIndex] ?? null;
@@ -167,41 +149,12 @@ export default function CheckpointChapterPage() {
   const isFinished =
     totalQuestions > 0 && (hearts <= 0 || answeredCount >= totalQuestions);
 
+  const { mutate: unlockCheckpoint } = unlock;
   useEffect(() => {
-    if (!isFinished || !isPassed || isUnlocking || hasUnlocked) {
-      return;
-    }
-
-    const unlockChapter = async () => {
-      try {
-        setIsUnlocking(true);
-        setUnlockError(null);
-
-        const response = await fetch(
-          `/api/app/chapter/${encodeURIComponent(chapterId)}/unlock-checkpoint`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error("Unlock failed");
-        }
-
-        setHasUnlocked(true);
-        router.push("/dashboard");
-      } catch {
-        setUnlockError("Mở khóa chapter chưa thành công. Bạn có thể thử lại.");
-      } finally {
-        setIsUnlocking(false);
-      }
-    };
-
-    void unlockChapter();
-  }, [chapterId, isFinished, isPassed, isUnlocking, hasUnlocked, router]);
+    if (!isFinished || !isPassed || autoUnlockStarted.current) return;
+    autoUnlockStarted.current = true;
+    unlockCheckpoint(undefined, { onSuccess: () => router.push("/dashboard") });
+  }, [isFinished, isPassed, unlockCheckpoint, router]);
 
   const applyQuestionResult = (isCorrect: boolean) => {
     setAnsweredCount((count) => count + 1);
@@ -354,6 +307,7 @@ export default function CheckpointChapterPage() {
                     {unlockError}
                   </p>
                 )}
+                {unlockError && <button disabled={isUnlocking} onClick={() => unlockCheckpoint(undefined, { onSuccess: () => router.push("/dashboard") })}>Thử mở khóa lại</button>}
                 {unlockError && (
                   <button
                     type="button"
@@ -457,21 +411,20 @@ export default function CheckpointChapterPage() {
 
               {currentQuestion.exerciseType ===
                 ExerciseType.TranslateFromVietnamese && (
-                <TranslateExercise
-                  question={currentQuestion}
-                  selectedWords={selectedWords}
-                  onWordsChange={setSelectedWords}
-                  isChecked={isChecked}
-                />
-              )}
+                  <TranslateExercise
+                    question={currentQuestion}
+                    selectedWords={selectedWords}
+                    onWordsChange={setSelectedWords}
+                    isChecked={isChecked}
+                  />
+                )}
 
               {isChecked && (
                 <div
-                  className={`rounded-2xl border px-4 py-3 text-sm font-medium ${
-                    resultType === "correct"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : "border-rose-200 bg-rose-50 text-rose-700"
-                  }`}
+                  className={`rounded-2xl border px-4 py-3 text-sm font-medium ${resultType === "correct"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-rose-200 bg-rose-50 text-rose-700"
+                    }`}
                 >
                   <p className="font-semibold">
                     {resultType === "correct"

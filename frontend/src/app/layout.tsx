@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "English Journey",
   description:
-    "English learning app with gamified exercises and mock auth flow",
+    "English learning app with gamified exercises",
 };
 
 export default function RootLayout({

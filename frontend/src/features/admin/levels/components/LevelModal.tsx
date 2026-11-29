@@ -58,7 +58,7 @@ export function LevelModal({
 
         <form onSubmit={onSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl">
+            <div role="alert" className="p-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl">
               {error}
             </div>
           )}

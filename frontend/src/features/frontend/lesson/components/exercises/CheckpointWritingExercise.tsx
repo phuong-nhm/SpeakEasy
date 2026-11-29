@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
-import AiFeedbackCard from "../AiFeedbackCard";
+import { useServerMutation } from "@/hooks/useServerQuery";
+import { useState } from "react";
 import { lessonService } from "../../services/lessonService";
 import { AiFeedbackDto, WritingTopicDto } from "../../types/lesson";
+import AiFeedbackCard from "../AiFeedbackCard";
 
 interface Props {
   topic: WritingTopicDto;
@@ -12,16 +13,16 @@ interface Props {
 
 export function CheckpointWritingExercise({ topic, onSubmitted }: Props) {
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
+  const writingMutation = useServerMutation(lessonService.submitWriting, ["student-writings", "writing-topic"]);
+  const loading = writingMutation.isPending;
   const [feedback, setFeedback] = useState<AiFeedbackDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
-    setLoading(true);
     setError(null);
 
     try {
-      const result = await lessonService.submitWriting({
+      const result = await writingMutation.mutateAsync({
         topicId: topic.id,
         userContent: text,
       });
@@ -30,8 +31,6 @@ export function CheckpointWritingExercise({ topic, onSubmitted }: Props) {
       onSubmitted?.(result.feedback);
     } catch {
       setError("Có lỗi khi gửi bài, thử lại nhé.");
-    } finally {
-      setLoading(false);
     }
   };
 

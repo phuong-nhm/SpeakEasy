@@ -35,7 +35,6 @@ export function WordOrderExercise({
     const used = new Map<string, number>();
     return wordBank.filter((word) => {
       const alreadyUsed = used.get(word) ?? 0;
-      const stillAvailable = (remaining.get(word) ?? 0) + alreadyUsed;
       if (
         alreadyUsed <
         wordBank.filter((w) => w === word).length -

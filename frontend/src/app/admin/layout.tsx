@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import React, { useEffect } from "react";
 
 import { useAuth } from "@/features/frontend/auth/hooks/useAuth";
 
@@ -13,8 +13,7 @@ export default function AdminLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, isAdmin, isManager, isInitialized } = useAuth();
-  console.log({ isAuthenticated, isAdmin, isManager, isInitialized });
+  const { isAuthenticated, isAdmin, isManager, isInitialized, sessionId } = useAuth();
   // currentUser === null lúc đầu khi đang chờ syncAuthState load xong (F5 trang)
   // -> chỉ redirect khi đã load xong (currentUser !== undefined nghĩa là đã check)
 
@@ -97,11 +96,10 @@ export default function AdminLayout({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`block px-3 py-2 rounded-lg text-sm font-medium transition ${
-                        isActive
-                          ? "bg-blue-600 text-white shadow-sm"
-                          : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-                      }`}
+                      className={`block px-3 py-2 rounded-lg text-sm font-medium transition ${isActive
+                        ? "bg-blue-600 text-white shadow-sm"
+                        : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                        }`}
                     >
                       {item.name}
                     </Link>
@@ -134,7 +132,7 @@ export default function AdminLayout({
           </span>
         </header>
 
-        <main className="p-8 flex-1">{children}</main>
+        <main className="p-8 flex-1"><React.Fragment key={sessionId}>{children}</React.Fragment></main>
       </div>
     </div>
   );

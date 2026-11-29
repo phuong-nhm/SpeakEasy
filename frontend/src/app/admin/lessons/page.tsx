@@ -1,12 +1,14 @@
 "use client";
 
-import { useAdminLessons } from "@/features/admin/lessons/hooks/useAdminLessons";
+import { QueryError } from "@/components/QueryError";
 import { LessonHeader } from "@/features/admin/lessons/components/LessonHeader";
-import { LessonTable } from "@/features/admin/lessons/components/LessonTable";
 import { LessonModal } from "@/features/admin/lessons/components/LessonModal";
+import { LessonTable } from "@/features/admin/lessons/components/LessonTable";
+import { useAdminLessons } from "@/features/admin/lessons/hooks/useAdminLessons";
 
 export default function AdminLessonsPage() {
   const {
+    queryError,
     levels,
     selectedLevelId,
     chapters,
@@ -35,6 +37,7 @@ export default function AdminLessonsPage() {
 
   return (
     <div className="space-y-6">
+      <QueryError error={queryError} />
       <LessonHeader
         levels={levels}
         selectedLevelId={selectedLevelId}
@@ -53,6 +56,7 @@ export default function AdminLessonsPage() {
       />
 
       <LessonModal
+        error={queryError}
         isOpen={isModalOpen}
         editingLesson={editingLesson}
         title={title}

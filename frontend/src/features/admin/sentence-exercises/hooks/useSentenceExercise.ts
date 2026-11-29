@@ -1,36 +1,46 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  SentenceExerciseDto,
   CreateUpdateSentenceExerciseDto,
-  FilterOption,
-  SectionType,
   ExerciseType,
+  SectionType,
+  SentenceExerciseDto
 } from "@/features/admin/sentence-exercises/types/sentence-exercise";
+import { useCurriculumSelection } from "@/hooks/useCurriculumSelection";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { contentResources } from "@/lib/queryKeys";
+import { useState } from "react";
 
-import { LevelDto } from "@/features/admin/levels/types/level";
-import { ChapterDto } from "@/features/admin/chapters/types/chapter";
-import { LessonDto } from "@/features/admin/lessons/types/lesson";
-
-import { levelService } from "@/features/admin/levels/services/levelService";
-import { chapterService } from "@/features/admin/chapters/services/chapterService";
-import { lessonService } from "@/features/admin/lessons/services/lessonService";
 import { sentenceExerciseService } from "../services/sentenceExerciseService";
 
 export function useSentenceExercise() {
+  const { mutateAsync: mutateCreate, error: mutateCreateError, isPending: mutateCreatePending, reset: resetCreate } = useServerMutation(
+    (args: Parameters<typeof sentenceExerciseService.create>) => sentenceExerciseService.create(...args),
+    ["sentence-exercises", "dialogue", ...contentResources],
+  );
+  const { mutateAsync: mutateUpdate, error: mutateUpdateError, isPending: mutateUpdatePending, reset: resetUpdate } = useServerMutation(
+    (args: Parameters<typeof sentenceExerciseService.update>) => sentenceExerciseService.update(...args),
+    ["sentence-exercises", "dialogue", ...contentResources],
+  );
+  const { mutateAsync: mutateDelete, error: mutateDeleteError, isPending: mutateDeletePending, reset: resetDelete } = useServerMutation(
+    (args: Parameters<typeof sentenceExerciseService.delete>) => sentenceExerciseService.delete(...args),
+    ["sentence-exercises", "dialogue", ...contentResources],
+  );
+  const { mutateAsync: mutateCreateMany, error: mutateCreateManyError, isPending: mutateCreateManyPending, reset: resetCreateMany } = useServerMutation(
+    (args: Parameters<typeof sentenceExerciseService.createMany>) => sentenceExerciseService.createMany(...args),
+    ["sentence-exercises", "dialogue", ...contentResources],
+  );
+
   // Cascading Filter States
-  const [levels, setLevels] = useState<FilterOption[]>([]);
-  const [selectedLevelId, setSelectedLevelId] = useState<string>("");
-
-  const [chapters, setChapters] = useState<FilterOption[]>([]);
-  const [selectedChapterId, setSelectedChapterId] = useState<string>("");
-
-  const [lessons, setLessons] = useState<FilterOption[]>([]);
-  const [selectedLessonId, setSelectedLessonId] = useState<string>("");
-
-  // Data & UI States
-  const [exercises, setExercises] = useState<SentenceExerciseDto[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-
+  const isSubmitting = mutateCreatePending || mutateUpdatePending || mutateDeletePending || mutateCreateManyPending;
+  const curriculum = useCurriculumSelection();
+  const { selectedLevelId, selectedChapterId, selectedLessonId, setSelectedLevelId, setSelectedChapterId, setSelectedLessonId } = curriculum;
+  const levels = curriculum.levels.map(x => ({ id: x.id, title: x.name }));
+  const chapters = curriculum.chapters;
+  const lessons = curriculum.lessons;
+  const dataQuery = useServerQuery(["sentence-exercises", "by-lesson", selectedLessonId], signal => sentenceExerciseService.getByLessonId(selectedLessonId, signal), !!selectedLessonId);
+  const exercises = dataQuery.data ?? [];
+  const isLoading = curriculum.isLoading || dataQuery.isLoading;
+  const loading = isLoading;
+  const queryError = mutateCreateError ?? mutateUpdateError ?? mutateDeleteError ?? mutateCreateManyError ?? curriculum.queryError ?? dataQuery.error;
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = 10;
@@ -42,156 +52,37 @@ export function useSentenceExercise() {
 
   // Modal Import Hàng Loạt
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // 1. Load danh sách bài tập theo LessonId
-  const loadExercises = useCallback(async (lessonId: string) => {
-    if (!lessonId) {
-      setExercises([]);
-      setCurrentPage(1);
-      return;
-    }
-    setLoading(true);
-    try {
-      const data: SentenceExerciseDto[] =
-        await sentenceExerciseService.getByLessonId(lessonId);
-      setExercises(data);
-      setCurrentPage(1);
-    } catch (error) {
-      console.error("Failed to fetch exercises:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // 2. Load Lessons theo ChapterId
-  const loadLessons = useCallback(
-    async (chapterId: string) => {
-      if (!chapterId) {
-        setLessons([]);
-        setSelectedLessonId("");
-        setExercises([]);
-        return;
-      }
-      try {
-        const data: LessonDto[] = await lessonService.getByChapterId(chapterId);
-        const options: FilterOption[] = data.map((item) => ({
-          id: item.id,
-          title: item.title,
-        }));
-        setLessons(options);
-
-        const firstLessonId = options[0]?.id || "";
-        setSelectedLessonId(firstLessonId);
-        await loadExercises(firstLessonId);
-      } catch (error) {
-        console.error("Failed to fetch lessons:", error);
-      }
-    },
-    [loadExercises],
-  );
-
-  // 3. Load Chapters theo LevelId
-  const loadChapters = useCallback(
-    async (levelId: string) => {
-      if (!levelId) {
-        setChapters([]);
-        setSelectedChapterId("");
-        setLessons([]);
-        setSelectedLessonId("");
-        setExercises([]);
-        return;
-      }
-      try {
-        const data: ChapterDto[] = await chapterService.getByLevelId(levelId);
-        const options: FilterOption[] = data.map((item) => ({
-          id: item.id,
-          title: item.title, // ChapterDto chỉ lấy title
-        }));
-        setChapters(options);
-
-        const firstChapterId = options[0]?.id || "";
-        setSelectedChapterId(firstChapterId);
-        await loadLessons(firstChapterId);
-      } catch (error) {
-        console.error("Failed to fetch chapters:", error);
-      }
-    },
-    [loadLessons],
-  );
-
-  // 4. Khởi tạo dữ liệu ban đầu
-  useEffect(() => {
-    let isMounted = true;
-
-    const initData = async () => {
-      try {
-        const data: LevelDto[] = await levelService.getList();
-        const options: FilterOption[] = data.map((item) => ({
-          id: item.id,
-          title: item.name, // LevelDto dùng name
-        }));
-
-        if (!isMounted) return;
-
-        setLevels(options);
-        if (options.length > 0) {
-          const firstLevelId = options[0].id;
-          setSelectedLevelId(firstLevelId);
-          await loadChapters(firstLevelId);
-        }
-      } catch (error) {
-        console.error("Failed to fetch levels:", error);
-      }
-    };
-
-    initData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [loadChapters]);
-
-  // Handlers thay đổi Filter từ UI
-  const handleLevelChange = async (levelId: string) => {
-    setSelectedLevelId(levelId);
-    await loadChapters(levelId);
-  };
-
-  const handleChapterChange = async (chapterId: string) => {
-    setSelectedChapterId(chapterId);
-    await loadLessons(chapterId);
-  };
-
-  const handleLessonChange = async (lessonId: string) => {
-    setSelectedLessonId(lessonId);
-    setCurrentPage(1);
-    await loadExercises(lessonId);
-  };
-
+  const resetMutationErrors = () => { resetCreate(); resetUpdate(); resetDelete(); resetCreateMany(); };
+  const handleLevelChange = (id: string) => { resetMutationErrors(); setSelectedLevelId(id); setCurrentPage(1); };
+  const handleChapterChange = (id: string) => { resetMutationErrors(); setSelectedChapterId(id); setCurrentPage(1); };
+  const handleLessonChange = (id: string) => { resetMutationErrors(); setSelectedLessonId(id); setCurrentPage(1); };
   const totalCount = exercises.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (dataQuery.data && currentPage > totalPages) {
+    setCurrentPage(totalPages);
+  }
 
-  const pagedExercises = useMemo(() => {
+  const pagedExercises = (() => {
     const start = (currentPage - 1) * pageSize;
     return exercises.slice(start, start + pageSize);
-  }, [currentPage, exercises]);
+  })();
 
-  const handlePageChange = useCallback(
-    (nextPage: number) => {
-      const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
-      setCurrentPage(normalizedPage);
-    },
-    [totalPages],
-  );
+  const handlePageChange = (nextPage: number) => {
+    resetMutationErrors();
+    const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
+    setCurrentPage(normalizedPage);
+  };
 
   // Modal Actions
   const openAddModal = () => {
+    resetMutationErrors();
     setEditingExercise(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (exercise: SentenceExerciseDto) => {
+    resetMutationErrors();
     setEditingExercise(exercise);
     setIsModalOpen(true);
   };
@@ -201,106 +92,96 @@ export function useSentenceExercise() {
     setEditingExercise(null);
   };
 
-  const openImportModal = useCallback(() => {
+  const openImportModal = () => {
+    resetMutationErrors();
     setIsImportModalOpen(true);
-  }, []);
+  };
 
-  const closeImportModal = useCallback(() => {
+  const closeImportModal = () => {
     setIsImportModalOpen(false);
-  }, []);
+  };
 
-  const handleImportMany = useCallback(
-    async (
-      rawItems: (Omit<CreateUpdateSentenceExerciseDto, "lessonId"> & {
-        lessonId?: string;
-      })[],
-      customLessonId?: string,
-    ) => {
-      const targetLessonId = customLessonId || selectedLessonId;
+  const handleImportMany = async (
+    rawItems: (Omit<CreateUpdateSentenceExerciseDto, "lessonId"> & {
+      lessonId?: string;
+    })[],
+    customLessonId?: string,
+  ) => {
+    resetMutationErrors();
+    const targetLessonId = customLessonId || selectedLessonId;
 
-      if (!targetLessonId || rawItems.length === 0) {
-        alert("Vui lòng chọn Bài học và kiểm tra danh sách bài tập câu!");
-        return;
+    if (!targetLessonId || rawItems.length === 0) {
+      alert("Vui lòng chọn Bài học và kiểm tra danh sách bài tập câu!");
+      return;
+    }
+
+    try {
+      const invalidBaseIndex = rawItems.findIndex(
+        (item) =>
+          item == null ||
+          item.sectionType == null ||
+          item.exerciseType == null ||
+          !item.correctSentence?.trim(),
+      );
+
+      if (invalidBaseIndex >= 0) {
+        throw new Error(
+          `Phần tử thứ ${invalidBaseIndex + 1} không hợp lệ: bắt buộc sectionType, exerciseType, correctSentence.`,
+        );
       }
 
-      setIsSubmitting(true);
-
-      try {
-        const invalidBaseIndex = rawItems.findIndex(
-          (item) =>
-            item == null ||
-            item.sectionType == null ||
-            item.exerciseType == null ||
-            !item.correctSentence?.trim(),
-        );
-
-        if (invalidBaseIndex >= 0) {
-          throw new Error(
-            `Phần tử thứ ${invalidBaseIndex + 1} không hợp lệ: bắt buộc sectionType, exerciseType, correctSentence.`,
-          );
+      const invalidConditionalIndex = rawItems.findIndex((item) => {
+        if (item.exerciseType === ExerciseType.AnswerQuestion) {
+          return !item.promptText?.trim();
         }
 
-        const invalidConditionalIndex = rawItems.findIndex((item) => {
-          if (item.exerciseType === ExerciseType.AnswerQuestion) {
-            return !item.promptText?.trim();
-          }
-
-          if (item.exerciseType === ExerciseType.TranslateFromVietnamese) {
-            return !item.vietnameseTranslation?.trim();
-          }
-
-          if (item.exerciseType === ExerciseType.ListenChoose) {
-            return !item.distractorSentence?.trim();
-          }
-
-          return false;
-        });
-
-        if (invalidConditionalIndex >= 0) {
-          throw new Error(
-            `Phần tử thứ ${invalidConditionalIndex + 1} thiếu trường theo exerciseType (promptText / vietnameseTranslation / distractorSentence).`,
-          );
+        if (item.exerciseType === ExerciseType.TranslateFromVietnamese) {
+          return !item.vietnameseTranslation?.trim();
         }
 
-        const payload: CreateUpdateSentenceExerciseDto[] = rawItems.map(
-          (item) => ({
-            ...item,
-            audioUrl:
-              item.audioUrl && item.audioUrl.trim() ? item.audioUrl : undefined,
-            sectionType: item.sectionType ?? SectionType.Grammar,
-            exerciseType: item.exerciseType ?? ExerciseType.WordOrder,
-            lessonId: item.lessonId || targetLessonId,
-          }),
+        if (item.exerciseType === ExerciseType.ListenChoose) {
+          return !item.distractorSentence?.trim();
+        }
+
+        return false;
+      });
+
+      if (invalidConditionalIndex >= 0) {
+        throw new Error(
+          `Phần tử thứ ${invalidConditionalIndex + 1} thiếu trường theo exerciseType (promptText / vietnameseTranslation / distractorSentence).`,
         );
-
-        await sentenceExerciseService.createMany(payload);
-
-        setIsImportModalOpen(false);
-
-        const updatedExercises =
-          await sentenceExerciseService.getByLessonId(selectedLessonId);
-        setExercises(updatedExercises);
-      } catch (err) {
-        console.error("Lỗi khi import danh sách bài tập câu:", err);
-        throw err;
-      } finally {
-        setIsSubmitting(false);
       }
-    },
-    [selectedLessonId],
-  );
+
+      const payload: CreateUpdateSentenceExerciseDto[] = rawItems.map(
+        (item) => ({
+          ...item,
+          audioUrl:
+            item.audioUrl && item.audioUrl.trim() ? item.audioUrl : undefined,
+          sectionType: item.sectionType ?? SectionType.Grammar,
+          exerciseType: item.exerciseType ?? ExerciseType.WordOrder,
+          lessonId: item.lessonId || targetLessonId,
+        }),
+      );
+
+      await mutateCreateMany([payload]);
+
+      setIsImportModalOpen(false);
+
+    } catch (err) {
+      console.error("Lỗi khi import danh sách bài tập câu:", err);
+      throw err;
+    } finally {
+    }
+  };
 
   // CRUD Actions
   const createExercise = async (input: CreateUpdateSentenceExerciseDto) => {
-    setLoading(true);
+    resetMutationErrors();
     try {
-      await sentenceExerciseService.create(input);
-      await loadExercises(selectedLessonId);
+      await mutateCreate([input]);
       closeModal();
     } catch (error) {
       console.error("Failed to create exercise:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -308,33 +189,29 @@ export function useSentenceExercise() {
     id: string,
     input: CreateUpdateSentenceExerciseDto,
   ) => {
-    setLoading(true);
+    resetMutationErrors();
     try {
-      await sentenceExerciseService.update(id, input);
-      await loadExercises(selectedLessonId);
+      await mutateUpdate([id, input]);
       closeModal();
     } catch (error) {
       console.error("Failed to update exercise:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
   const deleteExercise = async (id: string) => {
+    resetMutationErrors();
     if (confirm("Bạn có chắc chắn muốn xóa bài tập này?")) {
-      setLoading(true);
       try {
-        await sentenceExerciseService.delete(id);
-        await loadExercises(selectedLessonId);
+        await mutateDelete([id]);
       } catch (error) {
         console.error("Failed to delete exercise:", error);
-      } finally {
-        setLoading(false);
       }
     }
   };
 
   return {
+    resetMutationErrors,
+    queryError,
     levels,
     selectedLevelId,
     handleLevelChange,

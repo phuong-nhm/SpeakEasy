@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { QueryError } from "@/components/QueryError";
+import { useServerMutation } from "@/hooks/useServerQuery";
+import { useState } from "react";
 
-import AiFeedbackCard from "../AiFeedbackCard";
 import { lessonService } from "../../services/lessonService";
 import {
   AiFeedbackDto,
@@ -10,6 +11,7 @@ import {
   ListeningPassageClientDto,
   ListeningPassageQuestionDto,
 } from "../../types/lesson";
+import AiFeedbackCard from "../AiFeedbackCard";
 
 interface PassageListeningExerciseProps {
   passage: ListeningPassageClientDto;
@@ -33,19 +35,6 @@ export function PassageListeningExercise({
   onEssaySubmitted,
   onComplete,
 }: PassageListeningExerciseProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const playAudio = () => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio(passage.audioUrl);
-    } else {
-      audioRef.current.src = passage.audioUrl;
-    }
-
-    audioRef.current.currentTime = 0;
-    void audioRef.current.play();
-  };
-
   return (
     <div className="space-y-5">
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -106,17 +95,12 @@ function PassageListeningExerciseContent({
     aiFeedback?: AiFeedbackDto;
   } | null>(null);
   const [isCompleted, setIsCompleted] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const essayMutation = useServerMutation(lessonService.submitEssay);
+  const loading = essayMutation.isPending;
   const questionLocked = Boolean(result);
 
   const questions = sortQuestions(passage.questions);
   const currentQuestion = questions[currentIndex] ?? null;
-
-  const playAudio = () => {
-    const audio = new Audio(passage.audioUrl);
-    audio.currentTime = 0;
-    void audio.play();
-  };
 
   const advanceQuestion = () => {
     const isLastQuestion = currentIndex >= questions.length - 1;
@@ -154,9 +138,8 @@ function PassageListeningExerciseContent({
   const handleSubmitEssay = async () => {
     if (!currentQuestion || !essayContent.trim()) return;
 
-    setLoading(true);
     try {
-      const response = await lessonService.submitEssay({
+      const response = await essayMutation.mutateAsync({
         questionId: currentQuestion.id,
         userContent: essayContent.trim(),
       });
@@ -168,8 +151,8 @@ function PassageListeningExerciseContent({
       });
 
       onEssaySubmitted?.(response.aiFeedback);
-    } finally {
-      setLoading(false);
+    } catch {
+      // The mutation error is rendered below; preserve the draft for retry.
     }
   };
 
@@ -204,11 +187,10 @@ function PassageListeningExerciseContent({
                   type="button"
                   onClick={() => setSelectedOptionKey(key)}
                   disabled={questionLocked}
-                  className={`rounded-2xl border px-4 py-4 text-left text-base font-semibold transition ${
-                    isSelected
-                      ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
-                  }`}
+                  className={`rounded-2xl border px-4 py-4 text-left text-base font-semibold transition ${isSelected
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
+                    }`}
                 >
                   <span className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-black text-slate-700">
                     {key}
@@ -266,14 +248,14 @@ function PassageListeningExerciseContent({
   return (
     <div className="space-y-5">
       {renderQuestionBody()}
+      <QueryError error={essayMutation.error} />
 
       {result && currentQuestion?.questionType === "MultipleChoice" && (
         <div
-          className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${
-            result.type === "correct"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-rose-200 bg-rose-50 text-rose-700"
-          }`}
+          className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${result.type === "correct"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+            : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
         >
           {result.message}{" "}
           {result.correctOptionKey

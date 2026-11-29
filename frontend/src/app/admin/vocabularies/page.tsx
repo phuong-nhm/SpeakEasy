@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { useAdminVocabularies } from "@/features/admin/vocabularies/hooks/useAdminVocabularies";
-import { VocabularyHeader } from "@/features/admin/vocabularies/components/VocabularyHeader";
-import { VocabularyTable } from "@/features/admin/vocabularies/components/VocabularyTable";
-import { VocabularyFormModal } from "@/features/admin/vocabularies/components/VocabularyFormModal";
-import { VocabularyImportModal } from "@/features/admin/vocabularies/components/VocabularyImportModal";
+import { QueryError } from "@/components/QueryError";
 import { CascadingFilter } from "@/features/admin/sentence-exercises/components/CascadingFilter";
+import { VocabularyFormModal } from "@/features/admin/vocabularies/components/VocabularyFormModal";
+import { VocabularyHeader } from "@/features/admin/vocabularies/components/VocabularyHeader";
+import { VocabularyImportModal } from "@/features/admin/vocabularies/components/VocabularyImportModal";
+import { VocabularyTable } from "@/features/admin/vocabularies/components/VocabularyTable";
+import { useAdminVocabularies } from "@/features/admin/vocabularies/hooks/useAdminVocabularies";
+import { useState } from "react";
 
 export default function AdminVocabularyPage() {
   const {
+    resetMutationErrors,
+    queryError,
     levels,
     selectedLevelId,
     handleLevelChange,
@@ -57,30 +60,36 @@ export default function AdminVocabularyPage() {
 
   // Xử lý Import JSON
   const handleParseAndImport = async () => {
+    resetMutationErrors();
     setJsonError(null);
+    let parsedData: unknown;
     try {
-      const parsedData = JSON.parse(jsonInput);
+      parsedData = JSON.parse(jsonInput);
       if (!Array.isArray(parsedData)) {
         setJsonError("Dữ liệu JSON phải là một mảng (Array) các từ vựng!");
         return;
       }
-
-      // Gọi hook xử lý bulk create
-      await handleImportMany(parsedData);
-      setJsonInput("");
-    } catch (err) {
+    } catch {
       setJsonError(
         "Định dạng JSON không hợp lệ. Vui lòng kiểm tra lại cú pháp!",
       );
+      return;
+    }
+    try {
+      await handleImportMany(parsedData);
+      setJsonInput("");
+    } catch (error) {
+      setJsonError(error instanceof Error ? error.message : "Import từ vựng thất bại. Vui lòng thử lại.");
     }
   };
 
   return (
     <div className="space-y-6">
+      <QueryError error={queryError} />
       {/* Header & Actions */}
       <VocabularyHeader
         selectedLessonId={selectedLessonId}
-        onOpenImportModal={openImportModal}
+        onOpenImportModal={() => { setJsonError(null); openImportModal(); }}
         onOpenCreateModal={openCreateModal}
       />
 
@@ -108,6 +117,7 @@ export default function AdminVocabularyPage() {
 
       {/* Modal Thêm / Sửa Đơn Lẻ */}
       <VocabularyFormModal
+        error={queryError}
         isOpen={isModalOpen}
         editingVocabulary={editingVocabulary}
         word={word}

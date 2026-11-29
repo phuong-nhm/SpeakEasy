@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using Volo.Abp.Application.Dtos;
 
 namespace EnglishLearningApp.Dtos.Progresses
@@ -24,6 +25,8 @@ namespace EnglishLearningApp.Dtos.Progresses
     {
         public Guid LessonId { get; set; }
         public bool IsCorrect { get; set; }
+        [Required]
+        public DateTime? ExpectedNextReviewTime { get; set; }
     }
 
     // Dùng cho badge "Đến hạn ôn tập" - chỉ trả gọn, không cần đủ field như UserLessonReviewDto

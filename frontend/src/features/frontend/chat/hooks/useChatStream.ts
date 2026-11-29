@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ChatMessage } from "@/features/frontend/chat/types/chat";
 import { useAuthContext } from "@/features/frontend/auth/contexts/AuthContext";
+import { getToken } from "@/lib/apiClient";
 
 const CHAT_STREAM_URL = (
   process.env.NEXT_PUBLIC_AGENT_API_URL ?? "http://127.0.0.1:8000"
@@ -19,17 +20,25 @@ export function useChatStream() {
   const { accessToken, logout } = useAuthContext();
 
   const threadIdRef = useRef<string>(crypto.randomUUID());
+  const streamRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => { streamRef.current?.abort(); }, []);
 
   const sendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || isStreaming) return;
+      if (!trimmed) return;
 
       if (!accessToken) {
         setError("Vui lòng đăng nhập để sử dụng trợ lý học tập.");
         router.push("/");
         return;
       }
+
+      streamRef.current?.abort();
+      const controller = new AbortController();
+      streamRef.current = controller;
+      const isCurrentStream = () => streamRef.current === controller && !controller.signal.aborted;
 
       setError(null);
       setToolStatus(null);
@@ -51,6 +60,7 @@ export function useChatStream() {
       try {
         const res = await fetch(`${CHAT_STREAM_URL}/chat/stream`, {
           method: "POST",
+          signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
@@ -60,6 +70,8 @@ export function useChatStream() {
             thread_id: threadIdRef.current,
           }),
         });
+
+        if (!isCurrentStream() || getToken() !== accessToken) return;
 
         if (res.status === 401) {
           logout();
@@ -87,6 +99,7 @@ export function useChatStream() {
 
         while (true) {
           const { done, value } = await reader.read();
+          if (!isCurrentStream() || getToken() !== accessToken) return;
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
 
@@ -144,17 +157,21 @@ export function useChatStream() {
           }
         }
       } catch (err) {
+        if (!isCurrentStream() || getToken() !== accessToken) return;
         const errorMessage =
           err instanceof Error
             ? err.message
             : "Không kết nối được trợ lý học tập, thử lại sau nhé.";
         setError(errorMessage);
       } finally {
-        setIsStreaming(false);
-        setToolStatus(null);
+        if (isCurrentStream()) {
+          streamRef.current = null;
+          setIsStreaming(false);
+          setToolStatus(null);
+        }
       }
     },
-    [isStreaming, accessToken, logout, router],
+    [accessToken, logout, router],
   );
 
   return { messages, isStreaming, error, toolStatus, sendMessage };

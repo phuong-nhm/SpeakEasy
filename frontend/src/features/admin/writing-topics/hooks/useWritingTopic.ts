@@ -1,192 +1,60 @@
-import { useState, useEffect, useCallback } from "react";
 import {
-  WritingTopicDto,
   CreateUpdateWritingTopicDto,
+  WritingTopicDto,
 } from "@/features/admin/writing-topics/types/writing-topic";
-import { ChapterDto } from "@/features/admin/chapters/types/chapter";
-import { LevelDto } from "@/features/admin/levels/types/level";
+import { useCurriculumSelection } from "@/hooks/useCurriculumSelection";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { useState } from "react";
 
 import { writingTopicService } from "@/features/admin/writing-topics/services/writingTopicService";
-import { chapterService } from "@/features/admin/chapters/services/chapterService";
-import { levelService } from "@/features/admin/levels/services/levelService";
 
 export function useWritingTopic() {
-  // State danh sách
-  const [levels, setLevels] = useState<LevelDto[]>([]);
-  const [chapters, setChapters] = useState<ChapterDto[]>([]);
-  const [topics, setTopics] = useState<WritingTopicDto[]>([]);
+  const { mutateAsync: mutateCreateTopic, error: mutateCreateTopicError, isPending: mutateCreateTopicPending, reset: resetCreate } = useServerMutation(
+    (args: Parameters<typeof writingTopicService.createTopic>) => writingTopicService.createTopic(...args),
+    ["writing-topics", "writing-topic"],
+  );
+  const { mutateAsync: mutateUpdateTopic, error: mutateUpdateTopicError, isPending: mutateUpdateTopicPending, reset: resetUpdate } = useServerMutation(
+    (args: Parameters<typeof writingTopicService.updateTopic>) => writingTopicService.updateTopic(...args),
+    ["writing-topics", "writing-topic"],
+  );
+  const { mutateAsync: mutateDeleteTopic, error: mutateDeleteTopicError, isPending: mutateDeleteTopicPending, reset: resetDelete } = useServerMutation(
+    (args: Parameters<typeof writingTopicService.deleteTopic>) => writingTopicService.deleteTopic(...args),
+    ["writing-topics", "writing-topic"],
+  );
 
-  // State selection
-  const [selectedLevelId, setSelectedLevelId] = useState<string>("");
-  const [selectedChapterId, setSelectedChapterId] = useState<string>("");
-
-  // Pagination
+  const isSubmitting = mutateCreateTopicPending || mutateUpdateTopicPending || mutateDeleteTopicPending;
+  const curriculum = useCurriculumSelection({ loadLessons: false });
+  const { levels, chapters, selectedLevelId, selectedChapterId, setSelectedLevelId, setSelectedChapterId } = curriculum;
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize] = useState(10);
-  const [totalCount, setTotalCount] = useState(0);
-
-  // Loading state
-  const [loading, setLoading] = useState<boolean>(false);
-
+  const pageSize = 10;
+  const topicsQuery = useServerQuery(["writing-topics", "by-level", { levelId: selectedLevelId, skipCount: (currentPage - 1) * pageSize, maxResultCount: pageSize }],
+    signal => writingTopicService.getTopicsByLevel(selectedLevelId, (currentPage - 1) * pageSize, pageSize, signal), !!selectedLevelId);
+  const topics = topicsQuery.data?.items ?? [];
+  const totalCount = topicsQuery.data?.totalCount ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (topicsQuery.data && currentPage > totalPages) {
+    setCurrentPage(totalPages);
+  }
+  const loading = curriculum.isLoading || topicsQuery.isLoading;
+  const queryError = mutateCreateTopicError ?? mutateUpdateTopicError ?? mutateDeleteTopicError ?? curriculum.queryError ?? topicsQuery.error;
   // Modal Control State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTopic, setEditingTopic] = useState<WritingTopicDto | null>(
     null,
   );
 
-  // 1. Fetch levels khi mount
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchLevels = async () => {
-      setLoading(true);
-      try {
-        const data = await levelService.getList();
-        if (!isMounted) return;
-
-        setLevels(data);
-        if (data.length > 0) {
-          setSelectedLevelId(data[0].id);
-        }
-      } catch (error) {
-        if (isMounted) {
-          console.error("Failed to fetch levels:", error);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchLevels();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // 2. Fetch chapters khi selectedLevelId thay đổi
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchChapters = async () => {
-      if (!selectedLevelId) {
-        setChapters([]);
-        setSelectedChapterId("");
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const data = await chapterService.getByLevelId(selectedLevelId);
-        if (!isMounted) return;
-
-        setChapters(data);
-        if (data.length > 0) {
-          setSelectedChapterId(data[0].id);
-        } else {
-          setSelectedChapterId("");
-        }
-      } catch (error) {
-        if (isMounted) {
-          console.error("Failed to fetch chapters:", error);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchChapters();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedLevelId]);
-
-  // 3. Fetch topics theo level với phân trang.
-  // Hàm này nhận levelId tùy chọn để có thể gọi ngay khi user đổi level,
-  // mà không cần effect nào trigger setState trong body effect.
-  const fetchTopics = useCallback(
-    async (page = 1, levelId = selectedLevelId) => {
-      if (!levelId) {
-        setTopics([]);
-        setTotalCount(0);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const skipCount = (page - 1) * pageSize;
-        const result = await writingTopicService.getTopicsByLevel(
-          levelId,
-          skipCount,
-          pageSize,
-        );
-        setTopics(result.items ?? []);
-        setTotalCount(result.totalCount ?? 0);
-        setCurrentPage(page);
-      } catch (error) {
-        console.error("Failed to fetch topics:", error);
-        setTopics([]);
-        setTotalCount(0);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [selectedLevelId, pageSize],
-  );
-
-  const handleSelectLevel = useCallback((levelId: string) => {
-    setSelectedLevelId(levelId);
-    setCurrentPage(1);
-
-    if (!levelId) {
-      setTopics([]);
-      setTotalCount(0);
-    }
-  }, []);
-
-  // Auto-fetch khi level đã sẵn sàng, bao gồm lần đầu component mount.
-  // Dùng effect với dependency [selectedLevelId, fetchTopics] để tránh rơi vào
-  // trường hợp level mới set nhưng không trigger fetch topics.
-  useEffect(() => {
-    if (!selectedLevelId) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      void fetchTopics(1, selectedLevelId);
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [fetchTopics, selectedLevelId]);
-
-  // Backend đang fetch theo Level, nên không filter client-side theo Chapter.
-  // Việc filter ở đây làm sai pagination vì page đang tính trên toàn dataset level.
-  const filteredTopics = topics;
-
-  // Pagination handler
-  const handlePageChange = useCallback(
-    async (nextPage: number) => {
-      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-      const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
-      await fetchTopics(normalizedPage);
-    },
-    [fetchTopics, totalCount, pageSize],
-  );
-
+  const resetMutationErrors = () => { resetCreate(); resetUpdate(); resetDelete(); };
+  const handleSelectLevel = (id: string) => { resetMutationErrors(); setSelectedLevelId(id); setCurrentPage(1); };
+  const handlePageChange = (page: number) => { resetMutationErrors(); setCurrentPage(Math.min(Math.max(1, page), Math.max(1, Math.ceil(totalCount / pageSize)))); };
   // Modal Actions
   const openAddModal = () => {
+    resetMutationErrors();
     setEditingTopic(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (topic: WritingTopicDto) => {
+    resetMutationErrors();
     setEditingTopic(topic);
     setIsModalOpen(true);
   };
@@ -197,15 +65,12 @@ export function useWritingTopic() {
   };
 
   const createTopic = async (input: CreateUpdateWritingTopicDto) => {
-    setLoading(true);
+    resetMutationErrors();
     try {
-      await writingTopicService.createTopic(input);
+      await mutateCreateTopic([input]);
       closeModal();
-      await fetchTopics(currentPage);
     } catch (error) {
       console.error("Failed to create topic:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -213,39 +78,36 @@ export function useWritingTopic() {
     id: string,
     input: CreateUpdateWritingTopicDto,
   ) => {
-    setLoading(true);
+    resetMutationErrors();
     try {
-      await writingTopicService.updateTopic(id, input);
+      await mutateUpdateTopic([id, input]);
       closeModal();
-      await fetchTopics(currentPage);
     } catch (error) {
       console.error("Failed to update topic:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
   const deleteTopic = async (id: string) => {
+    resetMutationErrors();
     if (confirm("Bạn có chắc chắn muốn xóa chủ đề bài viết này?")) {
-      setLoading(true);
       try {
-        await writingTopicService.deleteTopic(id);
-        await fetchTopics(currentPage);
+        await mutateDeleteTopic([id]);
       } catch (error) {
         console.error("Failed to delete topic:", error);
-      } finally {
-        setLoading(false);
       }
     }
   };
 
   return {
+    resetMutationErrors,
+    isSubmitting,
+    queryError,
     levels,
     selectedLevelId,
     setSelectedLevelId: handleSelectLevel,
     chapters,
     selectedChapterId,
-    setSelectedChapterId,
+    setSelectedChapterId: (id: string) => { resetMutationErrors(); setSelectedChapterId(id); },
     topics,
     loading,
     isModalOpen,
@@ -253,7 +115,7 @@ export function useWritingTopic() {
     currentPage,
     pageSize,
     totalCount,
-    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    totalPages,
     openAddModal,
     openEditModal,
     closeModal,

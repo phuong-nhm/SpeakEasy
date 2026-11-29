@@ -1,161 +1,118 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { LevelDto } from "@/features/admin/levels/types/level";
-import { ChapterDto } from "@/features/admin/chapters/types/chapter";
-import { levelService } from "@/features/admin/levels/services/levelService";
 import { chapterService } from "@/features/admin/chapters/services/chapterService";
+import { ChapterDto } from "@/features/admin/chapters/types/chapter";
+import { useCurriculumSelection } from "@/hooks/useCurriculumSelection";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { contentResources, queryKeys } from "@/lib/queryKeys";
+import { useState } from "react";
 
 export function useAdminChapters() {
-  const [levels, setLevels] = useState<LevelDto[]>([]);
-  const [selectedLevelId, setSelectedLevelId] = useState<string>("");
+  const { mutateAsync: mutateCreate, error: mutateCreateError, reset: resetCreate } = useServerMutation(
+    (args: Parameters<typeof chapterService.create>) => chapterService.create(...args),
+    ["chapters", "lessons", ...contentResources],
+  );
+  const { mutateAsync: mutateUpdate, error: mutateUpdateError, reset: resetUpdate } = useServerMutation(
+    (args: Parameters<typeof chapterService.update>) => chapterService.update(...args),
+    ["chapters", "lessons", ...contentResources],
+  );
+  const { mutateAsync: mutateDelete, error: mutateDeleteError, reset: resetDelete } = useServerMutation(
+    (args: Parameters<typeof chapterService.delete>) => chapterService.delete(...args),
+    ["chapters", "lessons", ...contentResources],
+  );
 
-  const [chapters, setChapters] = useState<ChapterDto[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [pageIndex, setPageIndex] = useState<number>(1);
-  const [pageSize] = useState<number>(10);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const curriculum = useCurriculumSelection({ loadLessons: false, loadChapters: false });
+  const { levels, selectedLevelId, setSelectedLevelId } = curriculum;
+  const [pageIndex, setPageIndex] = useState(1);
+  const pageSize = 10;
+  const chaptersQuery = useServerQuery(queryKeys.chaptersPage(selectedLevelId, (pageIndex - 1) * pageSize, pageSize),
+    signal => chapterService.getByLevelIdPaged(selectedLevelId, { skipCount: (pageIndex - 1) * pageSize, maxResultCount: pageSize }, signal), !!selectedLevelId);
+  const chapters = chaptersQuery.data?.items ?? [];
+  const totalCount = chaptersQuery.data?.totalCount ?? 0;
+  const isLoading = curriculum.isLoading || chaptersQuery.isLoading;
+  const queryError = mutateCreateError ?? mutateUpdateError ?? mutateDeleteError ?? curriculum.queryError ?? chaptersQuery.error;
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingChapter, setEditingChapter] = useState<ChapterDto | null>(null);
   const [title, setTitle] = useState<string>("");
   const [orderIndex, setOrderIndex] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-
-  // Trigger để reload lại danh sách Chapters khi CUD
-  const [refreshKey, setRefreshKey] = useState<number>(0);
-  const refetchChapters = () => setRefreshKey((prev) => prev + 1);
-
-  // 1. Fetch danh sách Levels
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchLevels = async () => {
-      try {
-        setIsLoading(true);
-        const data = await levelService.getList();
-        if (isMounted) {
-          setLevels(data);
-          if (data.length > 0) {
-            setSelectedLevelId(data[0].id);
-          }
-        }
-      } catch (err) {
-        console.error("Lỗi khi tải danh sách level:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    fetchLevels();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // 2. Fetch Chapters theo selectedLevelId & refreshKey
-  useEffect(() => {
-    if (!selectedLevelId) return;
-
-    let isMounted = true;
-
-    const loadChapters = async () => {
-      try {
-        setIsLoading(true);
-        const skipCount = (pageIndex - 1) * pageSize;
-        const data = await chapterService.getByLevelIdPaged(selectedLevelId, {
-          skipCount,
-          maxResultCount: pageSize,
-        });
-
-        if (isMounted) {
-          setChapters(data.items);
-          setTotalCount(data.totalCount);
-        }
-      } catch (err) {
-        console.error("Lỗi khi tải danh sách chapter:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    loadChapters();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedLevelId, refreshKey, pageIndex, pageSize]);
+  const resetMutationErrors = () => { resetCreate(); resetUpdate(); resetDelete(); };
 
   // Handlers
-  const handleLevelChange = useCallback((levelId: string) => {
+  const handleLevelChange = (levelId: string) => {
+    resetMutationErrors();
     setSelectedLevelId(levelId);
     setPageIndex(1);
-  }, []);
+  };
 
-  const openCreateModal = useCallback(() => {
+  const openCreateModal = () => {
+    resetMutationErrors();
     setEditingChapter(null);
     setTitle("");
     setOrderIndex((pageIndex - 1) * pageSize + chapters.length + 1);
     setIsModalOpen(true);
-  }, [chapters.length, pageIndex, pageSize]);
+  };
 
-  const openEditModal = useCallback((chap: ChapterDto) => {
+  const openEditModal = (chap: ChapterDto) => {
+    resetMutationErrors();
     setEditingChapter(chap);
     setTitle(chap.title);
     setOrderIndex(chap.orderIndex);
     setIsModalOpen(true);
-  }, []);
+  };
 
-  const closeModal = useCallback(() => {
+  const closeModal = () => {
     setIsModalOpen(false);
     setEditingChapter(null);
     setTitle("");
-  }, []);
+  };
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!title.trim() || !selectedLevelId) return;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMutationErrors();
+    if (!title.trim() || !selectedLevelId) return;
 
-      setIsSubmitting(true);
-      try {
-        if (editingChapter) {
-          await chapterService.update(editingChapter.id, {
-            title,
-            orderIndex,
-            levelId: selectedLevelId,
-          });
-        } else {
-          await chapterService.create({
-            title,
-            orderIndex,
-            levelId: selectedLevelId,
-          });
-        }
-        closeModal();
-        refetchChapters(); // Kích hoạt useEffect chạy lại không bị warning
-      } catch (err) {
-        console.error("Lỗi khi lưu chapter:", err);
-      } finally {
-        setIsSubmitting(false);
+    setIsSubmitting(true);
+    try {
+      if (editingChapter) {
+        await mutateUpdate([editingChapter.id, {
+          title,
+          orderIndex,
+          levelId: selectedLevelId,
+        }]);
+      } else {
+        await mutateCreate([{
+          title,
+          orderIndex,
+          levelId: selectedLevelId,
+        }]);
       }
-    },
-    [title, selectedLevelId, editingChapter, orderIndex, closeModal],
-  );
+      closeModal();
+    } catch (err) {
+      console.error("Lỗi khi lưu chapter:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-  const handleDelete = useCallback(async (id: string) => {
+  const handleDelete = async (id: string) => {
+    resetMutationErrors();
     if (!confirm("Bạn có chắc muốn xóa Chapter này?")) return;
 
     try {
-      await chapterService.delete(id);
-      refetchChapters(); // Kích hoạt useEffect chạy lại
+      await mutateDelete([id]);
     } catch (err) {
       console.error("Lỗi khi xóa chapter:", err);
     }
-  }, []);
+  };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize) || 1);
+  if (chaptersQuery.data && pageIndex > totalPages) {
+    setPageIndex(totalPages);
+  }
 
   return {
+    queryError,
     levels,
     selectedLevelId,
     chapters,
@@ -163,7 +120,7 @@ export function useAdminChapters() {
     pageIndex,
     pageSize,
     totalPages,
-    setPageIndex,
+    setPageIndex: (page: React.SetStateAction<number>) => { resetMutationErrors(); setPageIndex(page); },
     isLoading,
     isModalOpen,
     editingChapter,

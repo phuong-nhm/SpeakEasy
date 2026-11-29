@@ -1,116 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useAttemptQuery } from "@/hooks/useServerQuery";
 import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { DialogueListenExercise } from "@/features/frontend/lesson/components/exercises/DialogueListenExercise";
 import { PassageListeningExercise } from "@/features/frontend/lesson/components/exercises/PassageListeningExercise";
 import { lessonService } from "@/features/frontend/lesson/services/lessonService";
-import {
-  AiFeedbackDto,
-  ExerciseType,
-  ListeningPassageClientDto,
-  SectionType,
-  SentenceExerciseDto,
-} from "@/features/frontend/lesson/types/lesson";
+import type { AiFeedbackDto } from "@/features/frontend/lesson/types/lesson";
 
 type ListeningMode = "passage" | "dialogue";
 
-const mockDialogueQuestions: SentenceExerciseDto[] = [
-  {
-    id: "listen-page-dialogue-1",
-    lessonId: "chapter-listening-demo",
-    sectionType: SectionType.Dialogue,
-    exerciseType: ExerciseType.ListenChoose,
-    dialogueGroupId: "chapter-listening-demo",
-    orderInGroup: 1,
-    audioUrl: "/audio/checkpoint-dialogue-1.mp3",
-    listenOptions: ["Let's meet after class.", "I am at the library."],
-  },
-  {
-    id: "listen-page-dialogue-2",
-    lessonId: "chapter-listening-demo",
-    sectionType: SectionType.Dialogue,
-    exerciseType: ExerciseType.TranslateFromVietnamese,
-    dialogueGroupId: "chapter-listening-demo",
-    orderInGroup: 2,
-    vietnameseTranslation: "Chúng ta gặp nhau sau giờ học.",
-    shuffledWords: ["We", "will", "meet", "after", "class."],
-  },
-];
-
 export default function ListeningChapterPage() {
   const router = useRouter();
-  const params = useParams<{ chapterId: string }>();
+  const params = useParams<{ chapterId: string; }>();
 
   const chapterId: string = params?.chapterId ?? "unknown";
 
-  const [listeningPassage, setListeningPassage] =
-    useState<ListeningPassageClientDto | null>(null);
-  const [dialogueQuestions, setDialogueQuestions] = useState<
-    SentenceExerciseDto[]
-  >([]);
+  const passageQuery = useAttemptQuery(["listening-passage", chapterId], signal => lessonService.getPassageByChapter(chapterId, signal), !!chapterId);
+  const dialogueQuery = useAttemptQuery(["dialogue", chapterId], signal => lessonService.getDialogueByChapter(chapterId, signal), !!chapterId);
+  const listeningPassage = passageQuery.data;
+  const dialogueQuestions = dialogueQuery.data ?? [];
   const [listeningMode, setListeningMode] = useState<ListeningMode>("passage");
   const [score, setScore] = useState(0);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const load = async () => {
-      try {
-        const passage = await lessonService.getPassageByChapter(chapterId);
-        if (!mounted) return;
-        setListeningPassage(passage);
-      } catch {
-        if (!mounted) return;
-        setListeningPassage({
-          title: "Mock listening passage",
-          audioUrl: "/audio/mock-a.mp3",
-          questions: [
-            {
-              id: "mock-listen-1",
-              questionType: "MultipleChoice",
-              questionText: "What did the speaker mention?",
-              optionA: "A book.",
-              optionB: "A school.",
-              optionC: "A bus.",
-              optionD: "A friend.",
-              orderIndex: 1,
-            },
-          ],
-        });
-      }
-    };
-
-    load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [chapterId]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const loadDialogue = async () => {
-      try {
-        const dialogue = await lessonService.getDialogueByChapter(chapterId);
-        if (!mounted) return;
-        setDialogueQuestions(
-          dialogue.length > 0 ? dialogue : mockDialogueQuestions,
-        );
-      } catch {
-        if (!mounted) return;
-        setDialogueQuestions(mockDialogueQuestions);
-      }
-    };
-
-    loadDialogue();
-
-    return () => {
-      mounted = false;
-    };
-  }, [chapterId]);
+  const activeQuery = listeningMode === "passage" ? passageQuery : dialogueQuery;
 
   const handleModeChange = (mode: ListeningMode) => {
     setListeningMode(mode);
@@ -143,29 +56,40 @@ export default function ListeningChapterPage() {
             <button
               type="button"
               onClick={() => handleModeChange("passage")}
-              className={`rounded-full px-3 py-1.5 transition ${
-                listeningMode === "passage"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "hover:bg-slate-100"
-              }`}
+              className={`rounded-full px-3 py-1.5 transition ${listeningMode === "passage"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "hover:bg-slate-100"
+                }`}
             >
               Đoạn dài
             </button>
             <button
               type="button"
               onClick={() => handleModeChange("dialogue")}
-              className={`rounded-full px-3 py-1.5 transition ${
-                listeningMode === "dialogue"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "hover:bg-slate-100"
-              }`}
+              className={`rounded-full px-3 py-1.5 transition ${listeningMode === "dialogue"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "hover:bg-slate-100"
+                }`}
             >
               Hội thoại
             </button>
           </div>
 
           <div className="mt-4">
-            {listeningMode === "passage" && listeningPassage ? (
+            {activeQuery.isPending ? (
+              <p role="status" className="text-sm text-slate-500">Đang tải dữ liệu...</p>
+            ) : activeQuery.isError ? (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                <p>Không thể tải {listeningMode === "passage" ? "bài nghe" : "hội thoại"}. Vui lòng thử lại.</p>
+                <button
+                  type="button"
+                  onClick={() => activeQuery.refetch()}
+                  className="mt-3 rounded-lg border border-rose-300 px-3 py-2 font-semibold hover:bg-rose-100"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : listeningMode === "passage" && listeningPassage?.questions?.length ? (
               <PassageListeningExercise
                 passage={listeningPassage}
                 onQuestionCorrect={handleCorrect}
@@ -183,7 +107,9 @@ export default function ListeningChapterPage() {
                 }}
               />
             ) : (
-              <p className="text-sm text-slate-500">Đang tải dữ liệu...</p>
+              <p role="status" className="text-sm text-slate-500">
+                {listeningMode === "passage" ? "Chưa có nội dung bài nghe cho chương này." : "Chưa có hội thoại cho chương này."}
+              </p>
             )}
           </div>
         </div>

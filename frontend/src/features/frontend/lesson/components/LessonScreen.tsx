@@ -4,20 +4,20 @@ import { useRouter } from "next/navigation";
 
 import { useLessonFlow } from "../hooks/useLessonFlow";
 import { ExerciseType, SentenceExerciseDto } from "../types/lesson";
-import { DialogueListenExercise } from "./exercises/DialogueListenExercise";
+import { AudioPlayButton } from "./AudioPlayButton";
+import { CompleteScreen } from "./CompleteScreen";
 import { AnswerQuestionExercise } from "./exercises/AnswerQuestionExercise";
+import { DialogueListenExercise } from "./exercises/DialogueListenExercise";
 import { FillInBlankExercise } from "./exercises/FillInBlankExercise";
 import { TranslateExercise } from "./exercises/TranslateExercise";
 import { WordOrderExercise } from "./exercises/WordOrderExercise";
-import { CompleteScreen } from "./CompleteScreen";
 import { FooterAction } from "./FooterAction";
 import { GrammarReferenceCard } from "./GrammarReferenceCard";
 import { HeaderBar } from "./HeaderBar";
+import { PassiveRecallGame } from "./PassiveRecallGame";
 import { VocabFlashcardQuiz } from "./VocabFlashcardQuiz";
 import { VocabIntroCard } from "./VocabIntroCard";
 import { VocabMatchingGame } from "./VocabMatchingGame";
-import { PassiveRecallGame } from "./PassiveRecallGame";
-import { AudioPlayButton } from "./AudioPlayButton";
 interface LessonScreenProps {
   lessonId: string;
 }
@@ -43,6 +43,9 @@ const getQuestionHeading = (question: SentenceExerciseDto): string => {
 export function LessonScreen({ lessonId }: LessonScreenProps) {
   const router = useRouter();
   const {
+    saveError,
+    retrySave,
+    isSaving,
     lesson,
     grammarNote,
     loading,
@@ -52,7 +55,6 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
     currentIndex,
     selectedWords,
     selectedText,
-    selectedSentence,
     isChecking,
     isChecked,
     resultType,
@@ -62,7 +64,6 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
     showExitConfirm,
     vocabSubStep,
     canStartGrammarFromVocabulary,
-    isVocabularyMatchingCompleted,
     vocabularies,
     lessonParts,
     completedParts,
@@ -72,7 +73,6 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
     openPart,
     handleSelectWords,
     handleSelectText,
-    handleSelectSentence,
     handleCheckAnswer,
     handleAdvanceQuestions,
     recordAttemptResult,
@@ -98,15 +98,15 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
     const currentDialogueGroup =
       currentPart === "grammar" && currentQuestion.dialogueGroupId
         ? grammarQuestions
-            .filter(
-              (question) =>
-                question.dialogueGroupId === currentQuestion.dialogueGroupId,
-            )
-            .sort((left, right) => {
-              const orderLeft = left.orderInGroup ?? Number.MAX_SAFE_INTEGER;
-              const orderRight = right.orderInGroup ?? Number.MAX_SAFE_INTEGER;
-              return orderLeft - orderRight;
-            })
+          .filter(
+            (question) =>
+              question.dialogueGroupId === currentQuestion.dialogueGroupId,
+          )
+          .sort((left, right) => {
+            const orderLeft = left.orderInGroup ?? Number.MAX_SAFE_INTEGER;
+            const orderRight = right.orderInGroup ?? Number.MAX_SAFE_INTEGER;
+            return orderLeft - orderRight;
+          })
         : [];
 
     if (currentDialogueGroup.length > 0) {
@@ -240,13 +240,12 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
               type="button"
               disabled={!unlocked}
               onClick={() => openPart(part)}
-              className={`rounded-[24px] border p-5 text-left transition ${
-                !unlocked
-                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                  : completed
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm"
-                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-violet-200 hover:bg-violet-50"
-              }`}
+              className={`rounded-[24px] border p-5 text-left transition ${!unlocked
+                ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                : completed
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm"
+                  : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-violet-200 hover:bg-violet-50"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em]">
@@ -352,9 +351,9 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
     const currentDialogueGroup =
       currentPart === "grammar" && currentQuestion?.dialogueGroupId
         ? grammarQuestions.filter(
-            (question) =>
-              question.dialogueGroupId === currentQuestion.dialogueGroupId,
-          )
+          (question) =>
+            question.dialogueGroupId === currentQuestion.dialogueGroupId,
+        )
         : [];
 
     if (currentDialogueGroup.length > 0) {
@@ -407,6 +406,10 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
       />
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        {saveError && <div role="alert" className="mb-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+          <p>{saveError}</p>
+          <button type="button" disabled={isSaving} onClick={() => void retrySave()} className="mt-2 underline">Thử lưu lại</button>
+        </div>}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="mt-2 text-3xl font-black text-slate-900">
@@ -462,6 +465,9 @@ export function LessonScreen({ lessonId }: LessonScreenProps) {
       )}
       {isCompleted && summary && (
         <CompleteScreen
+          saveError={saveError}
+          isSaving={isSaving}
+          onRetrySave={() => void retrySave()}
           xpEarned={summary.xpEarned}
           accuracyPercent={summary.accuracyPercent}
           elapsedSeconds={summary.elapsedSeconds}

@@ -1,10 +1,10 @@
 // @/features/admin/chapters/services/chapterService.ts
 
-import { apiClient } from "@/lib/apiClient";
 import {
   ChapterDto,
   CreateUpdateChapterDto,
 } from "@/features/admin/chapters/types/chapter";
+import { apiClient } from "@/lib/apiClient";
 
 interface PagedResultDto<T> {
   items: T[];
@@ -17,22 +17,22 @@ interface GetChaptersParams {
 }
 
 export const chapterService = {
-  getByLevelId: async (levelId: string): Promise<ChapterDto[]> => {
+  getByLevelId: async (levelId: string, signal?: AbortSignal): Promise<ChapterDto[]> => {
     const result = await apiClient<ChapterDto[]>(
-      `/api/app/chapter/by-level/${levelId}`,
+      `/api/app/chapter/by-level/${levelId}`, { signal },
     );
     return [...result].sort((a, b) => a.orderIndex - b.orderIndex);
   },
 
   getByLevelIdPaged: async (
     levelId: string,
-    params: GetChaptersParams = {},
-  ): Promise<{ items: ChapterDto[]; totalCount: number }> => {
+    params: GetChaptersParams = {}, signal?: AbortSignal
+  ): Promise<{ items: ChapterDto[]; totalCount: number; }> => {
     const skipCount = params.skipCount ?? 0;
     const maxResultCount = params.maxResultCount ?? 10;
 
     const result = await apiClient<PagedResultDto<ChapterDto>>(
-      `/api/app/chapter/by-level-paged/${levelId}?skipCount=${skipCount}&maxResultCount=${maxResultCount}`,
+      `/api/app/chapter/by-level-paged/${levelId}?skipCount=${skipCount}&maxResultCount=${maxResultCount}`, { signal },
     );
 
     const items = (result.items ?? []).sort(

@@ -68,6 +68,7 @@ export const mockRegisterApi = (
   email: string,
   pass: string,
 ): Promise<AuthResponse> => {
+  void pass;
   return new Promise((resolve, reject) => {
     setTimeout(() => {
       if (email === "student@example.com") {

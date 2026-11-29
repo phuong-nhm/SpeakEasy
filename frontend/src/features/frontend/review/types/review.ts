@@ -14,4 +14,5 @@ export interface DueReviewSummaryDto {
 export interface CompleteReviewRequest {
   lessonId: string;
   isCorrect: boolean;
+  expectedNextReviewTime: string;
 }

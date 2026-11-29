@@ -10,14 +10,15 @@ interface PagedResultDto<T> {
 }
 
 export const grammarNoteService = {
-  getByChapterId: async (chapterId: string): Promise<GrammarNoteDto[]> => {
+  getByChapterId: async (chapterId: string, signal?: AbortSignal): Promise<GrammarNoteDto[]> => {
     try {
       return await apiClient<GrammarNoteDto[]>(
-        `/api/app/grammar-note/by-chapter/${chapterId}`,
+        `/api/app/grammar-note/by-chapter/${chapterId}`, { signal },
       );
-    } catch {
+    } catch (error) {
+      if ((error as { status?: number; }).status !== 404) throw error;
       return apiClient<GrammarNoteDto[]>(
-        `/api/app/grammar-note/get-list-by-chapter?chapterId=${encodeURIComponent(chapterId)}`,
+        `/api/app/grammar-note/get-list-by-chapter?chapterId=${encodeURIComponent(chapterId)}`, { signal },
       );
     }
   },
@@ -26,7 +27,7 @@ export const grammarNoteService = {
     levelId: string,
     skipCount = 0,
     maxResultCount = 10,
-    sorting?: string,
+    sorting?: string, signal?: AbortSignal
   ): Promise<PagedResultDto<GrammarNoteDto>> => {
     const params = new URLSearchParams({
       SkipCount: String(skipCount),
@@ -39,22 +40,24 @@ export const grammarNoteService = {
 
     try {
       return await apiClient<PagedResultDto<GrammarNoteDto>>(
-        `/api/app/grammar-note/by-level-paged/${levelId}?${params.toString()}`,
+        `/api/app/grammar-note/by-level-paged/${levelId}?${params.toString()}`, { signal },
       );
-    } catch {
+    } catch (error) {
+      if ((error as { status?: number; }).status !== 404) throw error;
       return apiClient<PagedResultDto<GrammarNoteDto>>(
-        `/api/app/grammar-note/get-list-by-level-paged?levelId=${encodeURIComponent(levelId)}&${params.toString()}`,
+        `/api/app/grammar-note/get-list-by-level-paged?levelId=${encodeURIComponent(levelId)}&${params.toString()}`, { signal },
       );
     }
   },
 
-  getByLessonId: async (lessonId: string): Promise<GrammarNoteDto[]> => {
+  getByLessonId: async (lessonId: string, signal?: AbortSignal): Promise<GrammarNoteDto[]> => {
     try {
       const note = await apiClient<GrammarNoteDto>(
-        `/api/app/grammar-note/by-lesson/${lessonId}`,
+        `/api/app/grammar-note/by-lesson/${lessonId}`, { signal },
       );
       return note ? [note] : [];
-    } catch {
+    } catch (error) {
+      if ((error as { status?: number; }).status !== 404) throw error;
       // 404 khi Lesson chưa có GrammarNote nào - không phải lỗi thật, trả mảng rỗng
       return [];
     }
@@ -62,7 +65,7 @@ export const grammarNoteService = {
   getList: async (
     skipCount = 0,
     maxResultCount = 10,
-    sorting?: string,
+    sorting?: string, signal?: AbortSignal
   ): Promise<PagedResultDto<GrammarNoteDto>> => {
     const params = new URLSearchParams({
       SkipCount: String(skipCount),
@@ -74,7 +77,7 @@ export const grammarNoteService = {
     }
 
     return apiClient<PagedResultDto<GrammarNoteDto>>(
-      `/api/app/grammar-note?${params.toString()}`,
+      `/api/app/grammar-note?${params.toString()}`, { signal },
     );
   },
 

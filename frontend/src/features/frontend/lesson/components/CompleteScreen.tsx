@@ -4,12 +4,18 @@ interface CompleteScreenProps {
   xpEarned: number;
   accuracyPercent: number;
   elapsedSeconds: number;
+  saveError?: string | null;
+  isSaving?: boolean;
+  onRetrySave?: () => void;
 }
 
 export function CompleteScreen({
   xpEarned,
   accuracyPercent,
   elapsedSeconds,
+  saveError,
+  isSaving,
+  onRetrySave,
 }: CompleteScreenProps) {
   const router = useRouter();
 
@@ -60,6 +66,11 @@ export function CompleteScreen({
           </div>
         </div>
 
+        {isSaving && <p role="status" className="mt-4 text-sm text-slate-500">Đang lưu tiến độ...</p>}
+        {saveError && <div role="alert" className="mt-4 text-sm text-rose-700">
+          <p>{saveError}</p>
+          <button type="button" disabled={isSaving} onClick={onRetrySave} className="mt-2 underline">Thử lưu lại</button>
+        </div>}
         <button
           type="button"
           onClick={() => router.push("/dashboard")}

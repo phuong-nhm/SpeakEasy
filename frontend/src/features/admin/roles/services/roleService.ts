@@ -1,4 +1,3 @@
-import { apiClient } from "@/lib/apiClient";
 import {
   CreateIdentityRoleDto,
   GetPermissionListResultDto,
@@ -6,6 +5,7 @@ import {
   UpdateIdentityRoleDto,
   UpdatePermissionsDto,
 } from "@/features/admin/roles/types/roles";
+import { apiClient } from "@/lib/apiClient";
 
 type PagedResponse<T> = {
   totalCount?: number;
@@ -27,16 +27,16 @@ const normalizeListResponse = <T>(
 };
 
 export const roleService = {
-  getRoles: async (): Promise<IdentityRoleDto[]> => {
+  getRoles: async (signal?: AbortSignal): Promise<IdentityRoleDto[]> => {
     const response = await apiClient<
       PagedResponse<IdentityRoleDto> | IdentityRoleDto[]
-    >(`/api/identity/roles?maxResultCount=1000`);
+    >(`/api/identity/roles?maxResultCount=1000`, { signal });
 
     return normalizeListResponse(response);
   },
 
-  getRoleById: async (id: string): Promise<IdentityRoleDto | undefined> => {
-    return apiClient<IdentityRoleDto>(`/api/identity/roles/${id}`);
+  getRoleById: async (id: string, signal?: AbortSignal): Promise<IdentityRoleDto | undefined> => {
+    return apiClient<IdentityRoleDto>(`/api/identity/roles/${id}`, { signal });
   },
 
   createRole: async (data: CreateIdentityRoleDto): Promise<IdentityRoleDto> => {
@@ -65,7 +65,7 @@ export const roleService = {
 
   getPermissions: async (
     providerName: string,
-    providerKey: string,
+    providerKey: string, signal?: AbortSignal
   ): Promise<GetPermissionListResultDto> => {
     const query = new URLSearchParams({
       providerName,
@@ -73,7 +73,7 @@ export const roleService = {
     });
 
     return apiClient<GetPermissionListResultDto>(
-      `/api/permission-management/permissions?${query.toString()}`,
+      `/api/permission-management/permissions?${query.toString()}`, { signal },
     );
   },
 

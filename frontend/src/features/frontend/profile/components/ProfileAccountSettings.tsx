@@ -1,8 +1,12 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useAuthContext } from "@/features/frontend/auth/contexts/AuthContext";
 import profileAccountService from "@/features/frontend/profile/services/profileAccountService";
-import { AccountProfileDto } from "@/features/frontend/profile/types/profile";
+import { AccountProfileDto, UpdateAccountProfileDto } from "@/features/frontend/profile/types/profile";
+import { useServerMutation, useServerQuery } from "@/hooks/useServerQuery";
+import { queryKeys } from "@/lib/queryKeys";
+import { useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useMemo, useState } from "react";
 
 type ProfileFormState = {
   userName: string;
@@ -44,42 +48,32 @@ const toProfileForm = (profile: AccountProfileDto): ProfileFormState => ({
 });
 
 export function ProfileAccountSettings() {
-  const [profile, setProfile] = useState<AccountProfileDto | null>(null);
-  const [profileForm, setProfileForm] = useState<ProfileFormState>(emptyProfileState);
+  const client = useQueryClient();
+  const { sessionId } = useAuthContext();
+  const profileQuery = useServerQuery(queryKeys.profile, signal => profileAccountService.getMyProfile(signal));
+  const profile = profileQuery.data;
+  const { mutateAsync: updateProfile, isPending: isProfileSaving } = useServerMutation(async (payload: UpdateAccountProfileDto, assertSession) => {
+    await client.cancelQueries({ queryKey: queryKeys.scoped(sessionId, queryKeys.profile) });
+    assertSession();
+    return profileAccountService.updateMyProfile(payload);
+  });
+  const { mutateAsync: changePassword, isPending: isPasswordSaving } = useServerMutation(profileAccountService.changePassword);
+  const isProfileLoading = profileQuery.isLoading;
+  const [profileForm, setProfileForm] = useState<ProfileFormState>(() => profile ? toProfileForm(profile) : emptyProfileState);
   const [passwordForm, setPasswordForm] =
     useState<PasswordFormState>(emptyPasswordState);
 
-  const [isProfileLoading, setIsProfileLoading] = useState(true);
-  const [isProfileSaving, setIsProfileSaving] = useState(false);
-  const [isPasswordSaving, setIsPasswordSaving] = useState(false);
 
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      setIsProfileLoading(true);
-      setProfileError(null);
-
-      try {
-        const me = await profileAccountService.getMyProfile();
-        setProfile(me);
-        setProfileForm(toProfileForm(me));
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Không thể tải thông tin tài khoản.";
-        setProfileError(message);
-      } finally {
-        setIsProfileLoading(false);
-      }
-    };
-
-    void loadProfile();
-  }, []);
+  const [formInitialized, setFormInitialized] = useState(!!profile);
+  if (!formInitialized && profile) {
+    setFormInitialized(true);
+    setProfileForm(toProfileForm(profile));
+  }
 
   const canChangePassword = useMemo(
     () => Boolean(profile?.hasPassword) && !profile?.isExternal,
@@ -88,12 +82,11 @@ export function ProfileAccountSettings() {
 
   const handleProfileSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    setIsProfileSaving(true);
     setProfileError(null);
     setProfileSuccess(null);
 
     try {
-      const updated = await profileAccountService.updateMyProfile({
+      const updated = await updateProfile({
         userName: profileForm.userName,
         email: profileForm.email,
         name: profileForm.name,
@@ -102,15 +95,13 @@ export function ProfileAccountSettings() {
         concurrencyStamp: profileForm.concurrencyStamp,
       });
 
-      setProfile(updated);
+      client.setQueryData<AccountProfileDto>(queryKeys.scoped(sessionId, queryKeys.profile), previous => ({ ...previous, ...updated }));
       setProfileForm(toProfileForm(updated));
       setProfileSuccess("Đã cập nhật thông tin tài khoản.");
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Cập nhật thông tin thất bại.";
       setProfileError(message);
-    } finally {
-      setIsProfileSaving(false);
     }
   };
 
@@ -139,10 +130,9 @@ export function ProfileAccountSettings() {
       return;
     }
 
-    setIsPasswordSaving(true);
 
     try {
-      await profileAccountService.changePassword({
+      await changePassword({
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
@@ -152,8 +142,6 @@ export function ProfileAccountSettings() {
       const message =
         error instanceof Error ? error.message : "Đổi mật khẩu thất bại.";
       setPasswordError(message);
-    } finally {
-      setIsPasswordSaving(false);
     }
   };
 
@@ -165,9 +153,9 @@ export function ProfileAccountSettings() {
           Cập nhật tên hiển thị, email và số điện thoại của bạn.
         </p>
 
-        {profileError && (
+        {(profileError || profileQuery.error) && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-            {profileError}
+            {profileError || profileQuery.error?.message}
           </div>
         )}
 

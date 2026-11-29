@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { QueryError } from "@/components/QueryError";
+import { useAttemptQuery, useServerMutation } from "@/hooks/useServerQuery";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { lessonService } from "@/features/frontend/lesson/services/lessonService";
-import { VocabularyDto } from "@/features/frontend/lesson/types/lesson";
 import { reviewService } from "@/features/frontend/review/services/reviewService";
 
 const PASS_PERCENT = 70;
@@ -15,32 +16,15 @@ interface Props {
 
 export default function FlashcardReviewClient({ lessonId }: Props) {
   const router = useRouter();
-  const [items, setItems] = useState<VocabularyDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const itemsQuery = useAttemptQuery(["vocabulary", "review", lessonId], signal => lessonService.getVocabularyByLesson(lessonId, signal), !!lessonId);
+  const items = itemsQuery.data ?? [];
+  const loading = itemsQuery.isLoading;
+  const [submitReview] = useState(() => reviewService.createCompletionAttempt());
+  const completeReview = useServerMutation(submitReview, ["due-reviews"]);
+  const isSubmitting = completeReview.isPending;
   const [index, setIndex] = useState(0);
   const [showBack, setShowBack] = useState(false);
   const [rememberedCount, setRememberedCount] = useState(0);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-
-    lessonService
-      .getVocabularyByLesson(lessonId)
-      .then((data) => {
-        if (mounted) setItems(data);
-      })
-      .catch(() => {
-        if (mounted) setItems([]);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [lessonId]);
 
   const current = items[index];
 
@@ -49,13 +33,11 @@ export default function FlashcardReviewClient({ lessonId }: Props) {
       items.length === 0 ? 0 : (finalRememberedCount / items.length) * 100;
     const isCorrect = percent >= PASS_PERCENT;
 
-    setIsSubmitting(true);
     try {
-      await reviewService.completeReview({ lessonId, isCorrect });
+      await completeReview.mutateAsync({ lessonId, isCorrect });
     } catch {
       // không chặn UI nếu lỗi submit
     } finally {
-      setIsSubmitting(false);
       setIndex(items.length);
     }
   };
@@ -82,6 +64,8 @@ export default function FlashcardReviewClient({ lessonId }: Props) {
     }
   };
 
+  if (itemsQuery.error) return <QueryError error={itemsQuery.error} />;
+
   if (loading)
     return (
       <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
@@ -102,6 +86,8 @@ export default function FlashcardReviewClient({ lessonId }: Props) {
     return (
       <div className="mx-auto max-w-2xl px-4">
         <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <QueryError error={completeReview.error} />
+          {completeReview.isError && <button disabled={isSubmitting} onClick={() => completeReview.variables && completeReview.mutate(completeReview.variables)}>Thử lưu lại</button>}
           <h3 className="text-2xl font-black text-slate-900">
             Hoàn thành ôn tập
           </h3>
@@ -109,13 +95,17 @@ export default function FlashcardReviewClient({ lessonId }: Props) {
             Bạn nhớ {rememberedCount}/{items.length} từ ({percent}%)
           </p>
           <p
-            className={`mt-1 text-sm font-semibold ${
-              passed ? "text-emerald-600" : "text-rose-600"
-            }`}
+            className={`mt-1 text-sm font-semibold ${passed ? "text-emerald-600" : "text-rose-600"
+              }`}
           >
             {passed
-              ? "✅ Đạt yêu cầu, chu kỳ ôn tập sẽ dời sang mốc xa hơn."
-              : "❌ Chưa đạt, chu kỳ ôn tập sẽ quay lại từ đầu."}
+              ? "✅ Đạt yêu cầu."
+              : "❌ Chưa đạt yêu cầu."}
+          </p>
+          <p role="status" className="mt-2 text-sm text-slate-600">
+            {completeReview.isPending ? "Đang lưu kết quả ôn tập..." : completeReview.isSuccess
+              ? "Đã lưu kết quả ôn tập."
+              : "Chưa xác nhận lưu thành công. Vui lòng thử lưu lại."}
           </p>
           <button
             className="mt-5 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"

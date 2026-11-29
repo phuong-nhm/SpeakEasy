@@ -7,6 +7,7 @@ import { useUserManagement } from "@/features/admin/users/hooks/useUserManagemen
 
 export default function UsersPage() {
   const {
+    isLoadingRoles, userRolesError, retryUserRoles, isSaving,
     users,
     roles,
     loading,
@@ -73,6 +74,11 @@ export default function UsersPage() {
       ) : null}
 
       <UserModal
+        isLoading={isLoadingRoles}
+        isSaving={isSaving}
+        error={error}
+        roleError={userRolesError}
+        onRetryRoles={() => void retryUserRoles()}
         isOpen={isModalOpen}
         editingUser={editingUser}
         roles={roles}

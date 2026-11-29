@@ -8,6 +8,7 @@ import { useRoleManagement } from "@/features/admin/roles/hooks/useRoleManagemen
 
 export default function RolesPage() {
   const {
+    isSaving,
     roles,
     loading,
     error,
@@ -70,6 +71,8 @@ export default function RolesPage() {
       />
 
       <RoleModal
+        isSaving={isSaving}
+        error={error}
         isOpen={isRoleModalOpen}
         editingRole={editingRole}
         onClose={closeRoleModal}
@@ -77,6 +80,8 @@ export default function RolesPage() {
       />
 
       <PermissionModal
+        isSaving={isSaving}
+        error={error}
         isOpen={isPermissionModalOpen}
         role={permissionRole}
         permissionData={permissionData}

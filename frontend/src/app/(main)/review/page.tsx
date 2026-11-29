@@ -1,34 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { QueryError } from "@/components/QueryError";
+import { useServerQuery } from "@/hooks/useServerQuery";
+import { queryKeys } from "@/lib/queryKeys";
 import Link from "next/link";
 
 import { reviewService } from "@/features/frontend/review/services/reviewService";
-import { DueReviewItemDto } from "@/features/frontend/review/types/review";
 
 export default function ReviewPage() {
-  const [items, setItems] = useState<DueReviewItemDto[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-
-    reviewService
-      .getDueReviews()
-      .then((data) => {
-        if (mounted) setItems(data.items ?? []);
-      })
-      .catch(() => {
-        if (mounted) setItems([]);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const reviewsQuery = useServerQuery(queryKeys.reviews, signal => reviewService.getDueReviews(signal));
+  const items = reviewsQuery.data?.items ?? [];
+  const loading = reviewsQuery.isLoading;
+  if (reviewsQuery.error) return <QueryError error={reviewsQuery.error} />;
 
   if (loading) {
     return (

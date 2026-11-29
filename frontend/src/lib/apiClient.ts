@@ -16,6 +16,7 @@ export function resolveMediaUrl(url?: string | null): string | undefined {
   return `${API_BASE_URL}${path}`;
 }
 const TOKEN_KEY = "auth_token";
+export const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null; // tránh lỗi khi chạy Server Component
@@ -24,10 +25,12 @@ export function getToken(): string | null {
 
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
+  window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
 }
 
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
+  window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
 }
 
 interface ApiOptions extends RequestInit {
@@ -64,6 +67,7 @@ export async function apiClient<T>(
       headers: finalHeaders,
     });
   } catch (error) {
+    if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     throw new Error(
       `Không thể kết nối API (${requestUrl}). Hãy kiểm tra backend đang chạy và HTTPS certificate local đã được trust.`,
       { cause: error },
@@ -72,11 +76,15 @@ export async function apiClient<T>(
 
   // Token hết hạn/sai -> xoá token, đá về login
   if (res.status === 401) {
+    // Do not sign out a newer session because an old request completed late.
+    if (!skipAuth && (finalHeaders as Record<string, string>).Authorization !== `Bearer ${getToken()}`) {
+      throw Object.assign(new Error("Phiên đăng nhập đã thay đổi."), { status: 401 });
+    }
     clearToken();
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     }
-    throw new Error("Unauthorized");
+    throw Object.assign(new Error("Unauthorized"), { status: 401 });
   }
 
   if (!res.ok) {

@@ -1,10 +1,10 @@
-import { apiClient } from "@/lib/apiClient";
 import {
   CreateIdentityUserDto,
   IdentityRoleLookupDto,
   IdentityUserDto,
   UpdateIdentityUserDto,
 } from "@/features/admin/users/types/users";
+import { apiClient } from "@/lib/apiClient";
 
 type GetListUserParams = {
   filterText?: string;
@@ -24,31 +24,14 @@ type PagedResponse<T> = {
 };
 
 type UserRoleResponse =
-  | Array<{ id?: string; name?: string } | string>
+  | Array<{ id?: string; name?: string; } | string>
   | {
-      items?: Array<{ id?: string; name?: string } | string>;
-      roleNames?: string[];
-      roles?: string[];
-    }
+    items?: Array<{ id?: string; name?: string; } | string>;
+    roleNames?: string[];
+    roles?: string[];
+  }
   | null
   | undefined;
-
-type GetUserRoleNamesOptions = {
-  forceRefresh?: boolean;
-};
-
-const userRoleCache = new Map<string, string[]>();
-let rolesLookupCache: IdentityRoleLookupDto[] | null = null;
-
-const cloneRoleNames = (roleNames?: string[]) => [...(roleNames ?? [])];
-
-const setCachedUserRoleNames = (userId: string, roleNames?: string[]) => {
-  if (!userId) {
-    return;
-  }
-
-  userRoleCache.set(userId, cloneRoleNames(roleNames));
-};
 
 const normalizeUser = (
   user: Partial<IdentityUserDto> | null | undefined,
@@ -68,7 +51,7 @@ const normalizeUser = (
 
 const normalizeListResponse = <T>(
   response: PagedResponse<T> | T[] | null | undefined,
-): { totalCount: number; items: T[] } => {
+): { totalCount: number; items: T[]; } => {
   if (Array.isArray(response)) {
     return { totalCount: response.length, items: response };
   }
@@ -86,22 +69,15 @@ const normalizeListResponse = <T>(
 export const userService = {
   getUserRoleNames: async (
     userId: string,
-    options: GetUserRoleNamesOptions = {},
+    signal?: AbortSignal
   ): Promise<string[]> => {
     if (!userId) {
       return [];
     }
 
-    if (!options.forceRefresh) {
-      const cachedRoleNames = userRoleCache.get(userId);
-      if (cachedRoleNames) {
-        return cloneRoleNames(cachedRoleNames);
-      }
-    }
-
     try {
       const response = await apiClient<UserRoleResponse>(
-        `/api/identity/users/${userId}/roles`,
+        `/api/identity/users/${userId}/roles`, { signal },
       );
 
       if (!response) {
@@ -114,7 +90,6 @@ export const userService = {
         roleNames = response
           .map((item) => (typeof item === "string" ? item : item?.name))
           .filter((name): name is string => Boolean(name));
-        setCachedUserRoleNames(userId, roleNames);
         return roleNames;
       }
 
@@ -122,30 +97,28 @@ export const userService = {
         roleNames = response.items
           .map((item) => (typeof item === "string" ? item : item?.name))
           .filter((name): name is string => Boolean(name));
-        setCachedUserRoleNames(userId, roleNames);
         return roleNames;
       }
 
       if (Array.isArray(response.roleNames)) {
-        roleNames = cloneRoleNames(response.roleNames);
-        setCachedUserRoleNames(userId, roleNames);
+        roleNames = [...response.roleNames];
         return roleNames;
       }
 
       if (Array.isArray(response.roles)) {
-        roleNames = cloneRoleNames(response.roles);
-        setCachedUserRoleNames(userId, roleNames);
+        roleNames = [...response.roles];
         return roleNames;
       }
 
       return [];
-    } catch {
-      return [];
+    } catch (error) {
+      if ((error as { status?: number; }).status === 404) return [];
+      throw error;
     }
   },
 
   getList: async (
-    params: GetListUserParams = {},
+    params: GetListUserParams = {}, signal?: AbortSignal
   ): Promise<GetListUserResult> => {
     const query = new URLSearchParams();
 
@@ -162,8 +135,6 @@ export const userService = {
 
     const candidateEndpoints = [
       `/api/app/admin-users/list-with-roles${queryString}`,
-      `/api/app/user-admin/list-with-roles${queryString}`,
-      `/api/app/user-admin/get-list-with-roles${queryString}`,
       `/api/identity/users${queryString}`,
     ];
 
@@ -177,10 +148,10 @@ export const userService = {
       try {
         response = await apiClient<
           PagedResponse<IdentityUserDto> | IdentityUserDto[]
-        >(endpoint);
+        >(endpoint, { signal });
         break;
       } catch (error) {
-        const status = (error as { status?: number })?.status;
+        const status = (error as { status?: number; })?.status;
         if (status === 404) {
           lastError = error;
           continue;
@@ -200,17 +171,10 @@ export const userService = {
         const normalizedUser = normalizeUser(user);
 
         if (Array.isArray(normalizedUser.roleNames)) {
-          setCachedUserRoleNames(normalizedUser.id, normalizedUser.roleNames);
           return normalizedUser;
         }
 
-        const cachedRoleNames = userRoleCache.get(normalizedUser.id);
-        return cachedRoleNames
-          ? {
-              ...normalizedUser,
-              roleNames: cloneRoleNames(cachedRoleNames),
-            }
-          : normalizedUser;
+        return normalizedUser;
       },
     );
 
@@ -220,9 +184,9 @@ export const userService = {
     };
   },
 
-  getById: async (id: string): Promise<IdentityUserDto | undefined> => {
+  getById: async (id: string, signal?: AbortSignal): Promise<IdentityUserDto | undefined> => {
     const user = await apiClient<IdentityUserDto | undefined>(
-      `/api/identity/users/${id}`,
+      `/api/identity/users/${id}`, { signal },
     );
     return user ? normalizeUser(user) : undefined;
   },
@@ -259,7 +223,6 @@ export const userService = {
         body: JSON.stringify({ roleNames }),
       },
     );
-    setCachedUserRoleNames(id, roleNames);
     return response;
   },
 
@@ -267,21 +230,15 @@ export const userService = {
     await apiClient<void>(`/api/identity/users/${id}`, {
       method: "DELETE",
     });
-    userRoleCache.delete(id);
     return true;
   },
 
-  getRoles: async (): Promise<IdentityRoleLookupDto[]> => {
-    if (rolesLookupCache) {
-      return [...rolesLookupCache];
-    }
-
+  getRoles: async (signal?: AbortSignal): Promise<IdentityRoleLookupDto[]> => {
     const response = await apiClient<
       PagedResponse<IdentityRoleLookupDto> | IdentityRoleLookupDto[]
-    >(`/api/identity/roles?maxResultCount=1000`);
+    >(`/api/identity/roles?maxResultCount=1000`, { signal });
 
     const normalized = normalizeListResponse(response);
-    rolesLookupCache = [...normalized.items];
     return [...normalized.items];
   },
 };

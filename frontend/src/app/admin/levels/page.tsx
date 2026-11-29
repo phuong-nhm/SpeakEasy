@@ -1,12 +1,14 @@
 "use client";
 
-import { useAdminLevels } from "@/features/admin/levels/hooks/useAdminLevels";
+import { QueryError } from "@/components/QueryError";
 import { LevelHeader } from "@/features/admin/levels/components/LevelHeader";
-import { LevelTable } from "@/features/admin/levels/components/LevelTable";
 import { LevelModal } from "@/features/admin/levels/components/LevelModal";
+import { LevelTable } from "@/features/admin/levels/components/LevelTable";
+import { useAdminLevels } from "@/features/admin/levels/hooks/useAdminLevels";
 
 export default function AdminLevelsPage() {
   const {
+    queryError,
     levels,
     isLoading,
     isSubmitting,
@@ -26,6 +28,7 @@ export default function AdminLevelsPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <QueryError error={queryError} />
       <LevelHeader onOpenCreate={openCreateModal} />
 
       <LevelTable
@@ -40,7 +43,7 @@ export default function AdminLevelsPage() {
         editingLevel={editingLevel}
         name={name}
         description={description}
-        error={error}
+        error={error || queryError?.message || ""}
         isSubmitting={isSubmitting}
         setName={setName}
         setDescription={setDescription}

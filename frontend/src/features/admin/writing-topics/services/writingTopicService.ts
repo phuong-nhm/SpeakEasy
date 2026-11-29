@@ -1,11 +1,11 @@
-import { apiClient } from "@/lib/apiClient";
-import { levelService } from "@/features/admin/levels/services/levelService";
 import { chapterService } from "@/features/admin/chapters/services/chapterService";
+import { levelService } from "@/features/admin/levels/services/levelService";
 import {
-  WritingTopicDto,
   CreateUpdateWritingTopicDto,
+  WritingTopicDto,
   WritingTopicType,
 } from "@/features/admin/writing-topics/types/writing-topic";
+import { apiClient } from "@/lib/apiClient";
 
 const mapTopic = (
   topic: Partial<WritingTopicDto> | null | undefined,
@@ -26,7 +26,7 @@ interface PagedResultDto<T> {
   totalCount: number;
 }
 export const writingTopicService = {
-  async getTopics(): Promise<WritingTopicDto[]> {
+  async getTopics(signal?: AbortSignal): Promise<WritingTopicDto[]> {
     const levels = await levelService.getList();
     const topicMap = new Map<string, WritingTopicDto>();
 
@@ -40,7 +40,7 @@ export const writingTopicService = {
         ]) {
           try {
             const topic = await apiClient<WritingTopicDto | null>(
-              `/api/app/writing-topic/available-topic/${encodeURIComponent(chapter.id)}`,
+              `/api/app/writing-topic/available-topic/${encodeURIComponent(chapter.id)}`, { signal },
             );
 
             const normalized = mapTopic(topic);
@@ -66,7 +66,7 @@ export const writingTopicService = {
   async getTopicsByLevel(
     levelId: string,
     skipCount = 0,
-    maxResultCount = 10,
+    maxResultCount = 10, signal?: AbortSignal
   ): Promise<PagedResultDto<WritingTopicDto>> {
     const params = new URLSearchParams({
       SkipCount: String(skipCount),
@@ -74,7 +74,7 @@ export const writingTopicService = {
     });
 
     return await apiClient<PagedResultDto<WritingTopicDto>>(
-      `/api/app/writing-topic/by-level/${levelId}?${params.toString()}`,
+      `/api/app/writing-topic/by-level/${levelId}?${params.toString()}`, { signal },
     );
   },
   async createTopic(

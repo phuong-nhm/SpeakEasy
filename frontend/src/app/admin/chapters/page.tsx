@@ -1,13 +1,15 @@
 "use client";
 
-import { useAdminChapters } from "@/features/admin/chapters/hooks/useAdminChapters";
-import { ChapterHeader } from "@/features/admin/chapters/components/ChapterHeader";
+import { QueryError } from "@/components/QueryError";
 import { ChapterFilterBar } from "@/features/admin/chapters/components/ChapterFilterBar";
-import { ChapterTable } from "@/features/admin/chapters/components/ChapterTable";
+import { ChapterHeader } from "@/features/admin/chapters/components/ChapterHeader";
 import { ChapterModal } from "@/features/admin/chapters/components/ChapterModal";
+import { ChapterTable } from "@/features/admin/chapters/components/ChapterTable";
+import { useAdminChapters } from "@/features/admin/chapters/hooks/useAdminChapters";
 
 export default function AdminChaptersPage() {
   const {
+    queryError,
     levels,
     selectedLevelId,
     chapters,
@@ -37,6 +39,7 @@ export default function AdminChaptersPage() {
 
   return (
     <div className="space-y-6">
+      <QueryError error={queryError} />
       <ChapterHeader
         onOpenCreate={openCreateModal}
         isDisabled={!selectedLevelId}
@@ -116,6 +119,7 @@ export default function AdminChaptersPage() {
       )}
 
       <ChapterModal
+        error={queryError}
         isOpen={isModalOpen}
         editingChapter={editingChapter}
         title={title}

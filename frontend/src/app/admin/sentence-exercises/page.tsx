@@ -1,13 +1,16 @@
 "use client";
 
-import { useSentenceExercise } from "@/features/admin/sentence-exercises/hooks/useSentenceExercise";
+import { QueryError } from "@/components/QueryError";
 import { CascadingFilter } from "@/features/admin/sentence-exercises/components/CascadingFilter";
-import { SentenceExerciseTable } from "@/features/admin/sentence-exercises/components/SentenceExerciseTable";
 import { SentenceExerciseModal } from "@/features/admin/sentence-exercises/components/SentenceExerciseModal";
+import { SentenceExerciseTable } from "@/features/admin/sentence-exercises/components/SentenceExerciseTable";
 import { SentenceImportModal } from "@/features/admin/sentence-exercises/components/SentenceImportModal";
+import { useSentenceExercise } from "@/features/admin/sentence-exercises/hooks/useSentenceExercise";
 
 export default function SentenceExercisePage() {
   const {
+    resetMutationErrors,
+    queryError,
     levels,
     selectedLevelId,
     handleLevelChange,
@@ -40,6 +43,7 @@ export default function SentenceExercisePage() {
 
   return (
     <div className="space-y-6 p-6">
+      <QueryError error={queryError} />
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -139,6 +143,8 @@ export default function SentenceExercisePage() {
 
       {/* Form Modal */}
       <SentenceExerciseModal
+        isSubmitting={isSubmitting}
+        error={queryError}
         isOpen={isModalOpen}
         editingExercise={editingExercise}
         selectedLessonId={selectedLessonId}
@@ -154,6 +160,7 @@ export default function SentenceExercisePage() {
       />
 
       <SentenceImportModal
+        onActionStart={resetMutationErrors}
         isOpen={isImportModalOpen}
         isSubmitting={isSubmitting}
         onClose={closeImportModal}
